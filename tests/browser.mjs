@@ -161,11 +161,11 @@ try {
   await page.locator("#phone").blur();
   // A 16:9 image of the actual working counter.
   if (record) {
-    fs.mkdirSync("submission", { recursive: true });
+    fs.mkdirSync(".data", { recursive: true });
     await page.setViewportSize({ width: 1440, height: 810 });
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(1400); // let the envelope settle after its entrance
-    await page.screenshot({ path: "submission/cover.png" });
+    await page.screenshot({ path: ".data/record-cover.png" });
   }
   const link = await issue("Workshop speaker fee");
   await page.goto(origin + link);
@@ -341,7 +341,7 @@ try {
         "yuv420p",
         "-movflags",
         "+faststart",
-        "submission/rehearsal.mp4",
+        ".data/rehearsal.mp4",
       ],
       { windowsHide: true },
     );
