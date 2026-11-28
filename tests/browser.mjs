@@ -130,7 +130,14 @@ try {
     await page.getByText("Enter the recipient’s mobile number.").waitFor();
     await phone.fill("123");
     await phone.press("Enter");
-    await page.getByText("Check the number of digits for the selected country.").waitFor();
+    await page.getByText("Check this is a mobile number for the selected country.").waitFor();
+    // A number typed with its own country code picks that country.
+    await phone.fill("+44 7400 123456");
+    await phone.press("Enter");
+    assert.ok(await amount.evaluate((input) => input === document.activeElement));
+    assert.equal(await page.locator("#dial").inputValue(), "GB");
+    await page.getByRole("button", { name: "Edit number" }).click();
+    await page.locator("#dial").selectOption("NG");
     await phone.fill("+234 801 234 5678");
     await phone.press("Enter");
     assert.ok(await amount.evaluate((input) => input === document.activeElement));
