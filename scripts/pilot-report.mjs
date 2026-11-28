@@ -77,6 +77,8 @@ for (const p of payments) {
   p.reference = p.id.slice(2, 10).toUpperCase();
   const record = await escrow.payments(p.id);
   p.state = ["missing", "funded", "collected", "refunded"][Number(record.state)];
+  // Uncollected money can only go back to the sender, and only after this.
+  p.expires = new Date(Number(record.expiry) * 1000).toISOString();
   if (p.state !== "collected") continue;
   const wallet = getAddress(record.recipient);
   const account = qorAddress(wallet);
@@ -116,7 +118,11 @@ const summary = {
   collected: collected.length,
   collectedByNewWallets: collected.filter((p) => p.newWallet).length,
   spentAfterwards: payments.filter((p) => p.spent).length,
-  medianSecondsFundedToCollected: times.length ? times[Math.floor(times.length / 2)] : null,
+  notCollected: payments.filter((p) => p.state === "funded").length,
+  refunded: payments.filter((p) => p.state === "refunded").length,
+  medianSecondsFundedToCollected: times.length
+    ? Math.round((times[Math.floor((times.length - 1) / 2)] + times[Math.ceil((times.length - 1) / 2)]) / 2)
+    : null,
   unaidedPerTesters: payments.filter((p) => p.tester?.unaided).length,
   withTesterNotes: payments.filter((p) => p.tester).length,
 };
