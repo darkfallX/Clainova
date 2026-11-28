@@ -1,3 +1,4 @@
+import { isValidPhoneNumber } from "libphonenumber-js/mobile";
 import { AbiCoder, id, keccak256, getAddress, isAddress } from "ethers";
 import { createHash, randomBytes } from "node:crypto";
 export const FEST = "0x97143B771D34ddb9130b807b135Ae675A5a963CA";
@@ -26,10 +27,8 @@ export function address(input) {
 export function paymentInput(input, demo = false) {
   const phone = String(input.phone || "").replace(/[ ()-]/g, "");
   requireThat(
-    demo || /^(?:\+234[1-9]\d{9}|\+254[1-9]\d{8}|\+233[1-9]\d{8}|\+27[1-9]\d{8})$/.test(
-      phone,
-    ),
-    "Enter a full mobile number in Nigeria, Kenya, Ghana or South Africa.",
+    demo || (/^\+[1-9]\d{6,14}$/.test(phone) && isValidPhoneNumber(phone)),
+    "Enter a full mobile number with its country code.",
   );
   requireThat(
     /^\d{1,5}(\.\d{1,6})?$/.test(String(input.amount)),
