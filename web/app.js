@@ -929,7 +929,16 @@ async function collect() {
         ' test fUSD</p><form class="formstack" id="out"><div class="field"><label for="to">Destination wallet</label><input required id="to" placeholder="0x…"></div><div class="field"><label for="outAmount">Amount in test fUSD</label><input id="outAmount" required inputmode="decimal" value="1"></div><button class="primary">Review transfer</button></form></div>';
       on("#out", "submit", async () => {
         const dest = el("#to").value.trim(),
-          value = el("#outAmount").value;
+          value = el("#outAmount").value.trim(),
+          units = Math.round(Number(value) * 1e6);
+        // Catch an amount the wallet can't cover before anything is signed.
+        if (!/^\d+(\.\d{1,6})?$/.test(value) || units <= 0 || units > Number(balance)) {
+          el("#outAmount").setAttribute("aria-invalid", "true");
+          el("#outAmount").focus();
+          status("Enter an amount up to " + money(balance) + " test fUSD.");
+          return;
+        }
+        el("#outAmount").removeAttribute("aria-invalid");
         modal(
           "Confirm transfer",
           summary([
