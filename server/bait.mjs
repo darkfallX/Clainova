@@ -218,11 +218,16 @@ export function createBait({ file = "server/bait-wallets.json", rpcUrl = TEST_RP
   return {
     round,
     start(everySeconds = 3600) {
+      balances().catch(() => {});
       setTimeout(() => round().catch(() => {}), 60000).unref?.();
       setInterval(() => round().catch(() => {}), everySeconds * 1000).unref?.();
     },
     async view() {
-      const live = await balances().catch(() => null);
+      // Show the last known balances at once and refresh them behind the
+      // visitor, so the page never waits on Diana once it has loaded them.
+      const stale = cache.value && clock() - cache.at >= 20;
+      if (stale) balances().catch(() => {});
+      const live = stale ? cache.value : await balances().catch(() => null);
       return {
         wallets: wallets.map((w, i) => ({
           address: w.address,
