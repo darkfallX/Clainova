@@ -229,6 +229,12 @@ try {
   await hold();
   const destination = Wallet.createRandom().address;
   await page.getByLabel("Destination wallet").fill(destination);
+  // More than the wallet holds is refused before anything is signed.
+  await page.getByLabel("Amount in test fUSD").fill("20.5");
+  await page.getByRole("button", { name: "Review transfer" }).click();
+  await page.getByText("Enter an amount up to 20 test fUSD.").waitFor();
+  assert.equal(await page.getByRole("button", { name: "Send transfer", exact: true }).count(), 0);
+  await page.getByLabel("Amount in test fUSD").fill("1");
   await page.getByRole("button", { name: "Review transfer" }).click();
   await hold();
   await page
