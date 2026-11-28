@@ -17,6 +17,7 @@ const env = process.env,
 if (!["rehearsal", "testnet"].includes(mode))
   throw Error("MODE must be rehearsal or testnet.");
 const port = Number(env.PORT || 4173);
+const upSince = new Date().toISOString();
 // Render names the service's public address itself.
 if (!env.PUBLIC_ORIGIN && env.RENDER_EXTERNAL_URL)
   env.PUBLIC_ORIGIN = env.RENDER_EXTERNAL_URL;
@@ -161,6 +162,8 @@ function cookie(response, name, value, maxAge) {
   );
 }
 async function handle(req, res) {
+  // Uptime monitors check with HEAD. Answer it like GET; Node sends no body.
+  if (req.method === "HEAD") req.method = "GET";
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -320,7 +323,7 @@ async function handle(req, res) {
       data = await app.operatorEvidence("visitor:" + who, b.id, "funding", b.hash);
     else if (parts[2] === "note")
       data = await app.operatorNote("visitor:" + who, b.id, b.envelope);
-  } else if (route === "GET /api/health") data = await app.health();
+  } else if (route === "GET /api/health") data = { ...(await app.health()), upSince };
   else if (route === "GET /api/bait") {
     requireThat(bait, "Page unavailable.", 404);
     data = await bait.view();
@@ -411,3 +414,11 @@ server.requestTimeout = 15000;
 server.listen(port, local ? "127.0.0.1" : env.HOST || "127.0.0.1", () =>
   console.log("Clainova " + mode + " at " + origin),
 );
+// Render's free plan sleeps after 15 minutes without visitors, and waking wipes
+// invitations nobody has opened yet. GitHub's scheduled pings arrive only a few
+// times a day, so the server also visits its own public address every 10 minutes.
+if (env.RENDER_EXTERNAL_URL)
+  setInterval(
+    () => fetch(env.RENDER_EXTERNAL_URL + "/", { method: "HEAD", signal: AbortSignal.timeout(30000) }).catch(() => {}),
+    10 * 60 * 1000,
+  ).unref();
