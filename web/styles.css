@@ -453,8 +453,11 @@ label,
 .field-error:empty {
   display: none;
 }
+/* Its own line, so the button below never sits beside it on a wide screen. */
 .check-row {
-  display: inline-flex;
+  display: flex;
+  width: fit-content;
+  margin: 2px 0 18px;
   align-items: center;
   gap: 8px;
   min-height: 32px;
