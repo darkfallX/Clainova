@@ -8,7 +8,7 @@
 
 ## How it works
 
-1. **You send.** Type the person's phone number and the amount.
+1. **You send.** Type the person's phone number, from any country, and the amount. Texts go out from the organiser's own phone, so a text to another country costs what their SIM charges for it.
 2. **They get a text** with a private link.
 3. **They prove it's their phone.** A second text brings a six-digit code. They type it in, pick a password, and Clainova makes them a new wallet.
 4. **The money arrives** in their own wallet. Nobody else can move it, not even us.
