@@ -1,8 +1,80 @@
 # Clainova
 
-**Pay someone by phone number, before they have a wallet.** An organiser funds a payment. It waits in escrow on QoreChain until that person verifies a code and collects it into a new wallet with an ML-DSA-87 key. If nobody collects, the sender can get it back.
+![Clainova: pay by phone](submission/cover.png)
 
-**Try it in about two minutes: [clainova.onrender.com/try](https://clainova.onrender.com/try).** Send a test payment as the organiser, then collect it into a new post-quantum wallet. Every step is a real transaction on Diana, and you need no phone, wallet, extension or QOR.
+**Send money to someone's phone number, even if they have never had a crypto wallet.** They get a text, type a code, pick a password, and the money is theirs. Clainova makes their wallet for them on the spot, and it's protected against future quantum computers.
+
+**Try it in about two minutes, with no phone or wallet needed: [clainova.onrender.com/try](https://clainova.onrender.com/try).** Everything uses test money on QoreChain's Diana test network.
+
+## How it works
+
+1. **You send.** Type the person's phone number and the amount.
+2. **They get a text** with a private link.
+3. **They prove it's their phone.** A second text brings a six-digit code. They type it in, pick a password, and Clainova makes them a new wallet.
+4. **The money arrives** in their own wallet. Nobody else can move it, not even us.
+
+| 1. You send | 2. They open the link | 3. They make a wallet | 4. It's theirs |
+|---|---|---|---|
+| ![Typing the amount](docs/readme/1-send.png) | ![The invitation](docs/readme/2-invitation.png) | ![Picking a password](docs/readme/3-wallet.png) | ![The receipt](docs/readme/4-collected.png) |
+
+*Screens from the practice mode, with a sample number. The live app looks the same.*
+
+```mermaid
+flowchart TD
+    A["You type a phone number and an amount"] --> B["The money is locked in a contract on QoreChain.<br/>Not with Clainova, not with you."]
+    B --> C["A text with a private link goes to that phone"]
+    C --> D{"Do they collect it<br/>within 7 days?"}
+    D -- "Yes" --> E["They type the code from a second text<br/>and pick a password"]
+    E --> F["Clainova makes them a new wallet<br/>with a quantum-safe key"]
+    F --> G["The money moves into their wallet"]
+    D -- "No" --> H["The money can only go back to you.<br/>It can never go to anyone else."]
+```
+
+## Real people tried it
+
+On 28 November 2026 the builder sent test payments to friends' real phone numbers. The texts went out as ordinary SMS from the builder's own phone. These numbers come straight from the chain, not from our server: [the record](submission/pilot.json) is rebuilt by [a script](scripts/pilot-report.mjs) that anyone can rerun, and `node scripts/pilot-report.mjs --check` confirms it still matches.
+
+| | |
+|---|---|
+| Invitations sent | **5** (1 test fUSD each) |
+| Collected | **2**, both into brand-new wallets that had never been used before |
+| Not collected | **3**. The money is still locked. From 5 December only the sender can take it back. |
+| Time from sending to collecting | 4 minutes 25 seconds, and 1 hour 13 minutes |
+| Spent afterwards | Not yet |
+
+| Reference | Sent | Collected |
+|---|---|---|
+| EBE2D4F4 | [10:45 UTC](https://explore.qore.network/tx/B28F869C86020F60E885F3831DD8AC3D7A9C7F9421C7DCD48225EDA076D06960) | [10:49 UTC](https://explore.qore.network/tx/F5C0ECD10A45D678F86E1E52EE2248F69B27E01AB8B0EFD90A671A4B39DACA61) |
+| E379CEDB | [12:41 UTC](https://explore.qore.network/tx/99ABBB8237416CE3EE0249E8C4FD150E70275DF1376CC9349DA18A8A976AC006) | [13:53 UTC](https://explore.qore.network/tx/F560181050036C9787EC7FDC213396ADCEDC334AB8281A14EF8BAE5538510A6D) |
+| 3209EB97 | [10:34 UTC](https://explore.qore.network/tx/32A653AFE4911F037FCEF66E514E191C877C8A113A3CE0F5079B8BEC1C40D382) | Not collected |
+| 99F4264D | [10:36 UTC](https://explore.qore.network/tx/27FC2EB5CD60D87CBE810769CAF5AD826C996995523958C83CB540CE19A5ED55) | Not collected |
+| D75F0071 | [10:38 UTC](https://explore.qore.network/tx/3745910F7064200BC6EF40B3BF0EC52C0BC82053B190C9AB421B98AE977B3407) | Not collected |
+
+Switch the explorer to Testnet to open the links. No phone numbers are published.
+
+**Why 3 weren't collected, honestly:** we don't know for each person. One cause we found the same day: our free host went to sleep when nobody visited for 15 minutes, and waking up wiped invitations nobody had opened yet. Since 28 November the server keeps itself awake. Even when an invitation is lost, the money isn't: it stays locked until the sender takes it back.
+
+## Why it's safe, in plain words
+
+- **Every crypto wallet today has one lock.** Large quantum computers are expected to be able to pick that kind of lock one day.
+- **Every Clainova wallet has a second, quantum-safe lock** (ML-DSA-87). QoreChain checks it on every payment, and refuses anything without it.
+- **We tried to rob our own wallets in public.** We published the old-style keys of three wallets that hold money. Every attempt to take it is refused by the chain, and you can [try it yourself](https://clainova.onrender.com/try/steal).
+- **We never hold the money.** It waits in a contract on QoreChain. A link alone isn't enough to take it, a guessed code isn't either, and unclaimed money can only go back to the sender.
+
+```mermaid
+flowchart LR
+    T["Someone tries to move the money"] --> L1{"Old-style lock"}
+    L1 -- "Opens" --> L2{"Quantum-safe lock"}
+    L2 -- "Opens" --> OK["Money moves"]
+    L1 -- "Wrong" --> NO["QoreChain refuses"]
+    L2 -- "Wrong or missing" --> NO
+```
+
+**What it doesn't protect against:** whoever controls the phone number can collect. If someone takes over your SIM, or the carrier gives your old number to someone new, they could collect first. That's why payments expire and the sender can take uncollected money back.
+
+---
+
+## Technical details, for judges and developers
 
 **What QoreChain does in each payment** (since 27 November 2026):
 
@@ -56,7 +128,7 @@ The script is read-only, needs no keys and runs 76 checks against Diana.
 
 Five more payments cover a page closed right after the claim was broadcast, a refund triggered by a different account, two collections through the public demo on an emulated slow phone, and one whose invitation and code went through the SMS provider's test handset. [All transactions](submission/diana-run.json)
 
-These were **team runs**. The team operated every wallet. The real-handset SMS run above used the builder's own phone, so use by someone outside the team is still to be shown.
+These were **team runs**: the team operated every wallet. For use by people outside the team, see [Real people tried it](#real-people-tried-it).
 
 ### Try it without a phone
 
@@ -71,7 +143,7 @@ The code appears on the page instead of going to a phone, and the page says so. 
 
 ClainovaClaims v2, used until 27 November, is deployed at `0x5fD1e7D06Eb60AEdDe19B4bFcEA3242F293b65F6`. It returned the expected festival fUSD address and ML-DSA-87 verifier key. v2 adds a reentrancy guard and checked token calls after QCAI audit round 1. The first deployment, `0x72fdfB887a73Ab6aBBEB1602F9d16dB29604d822`, stays on-chain unchanged and is no longer used. [v2 receipts](submission/diana-deployment-v2.json) · [v1 receipts](submission/diana-deployment.json) · [Audit and PQ design](docs/AUDIT.md) · [Security review](docs/security-review.md)
 
-Both QCAI audit stages are complete: 65/100 with six findings on v1, then 85/100 with four on v2, none needing a contract change. A third audit on 27 November covered v3, which adds a post-quantum guardian for the verifier key and is now the deployed contract: 75/100 with four findings, none needing a change. Its HIGH finding is that anyone may submit a guardian-signed rotation, which is the design. The reports and the response to each finding are in [docs/AUDIT.md](docs/AUDIT.md). Carrier delivery to a handset is pending.
+Both QCAI audit stages are complete: 65/100 with six findings on v1, then 85/100 with four on v2, none needing a contract change. A third audit on 27 November covered v3, which adds a post-quantum guardian for the verifier key and is now the deployed contract: 75/100 with four findings, none needing a change. Its HIGH finding is that anyone may submit a guardian-signed rotation, which is the design. The reports and the response to each finding are in [docs/AUDIT.md](docs/AUDIT.md).
 
 [Pocket Fold desktop](submission/pocket-fold/desktop.png) · [Mobile invitation](submission/pocket-fold/phone-invitation.png) · [Pocket Fold motion](submission/pocket-fold/motion.mp4) · [Earlier end-to-end rehearsal](submission/rehearsal.mp4) · [Design decisions](docs/design-direction.md) · [AI usage](AI_USAGE.md)
 
