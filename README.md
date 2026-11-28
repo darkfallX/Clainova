@@ -145,7 +145,7 @@ ClainovaClaims v2, used until 27 November, is deployed at `0x5fD1e7D06Eb60AEdDe1
 
 Both QCAI audit stages are complete: 65/100 with six findings on v1, then 85/100 with four on v2, none needing a contract change. A third audit on 27 November covered v3, which adds a post-quantum guardian for the verifier key and is now the deployed contract: 75/100 with four findings, none needing a change. Its HIGH finding is that anyone may submit a guardian-signed rotation, which is the design. The reports and the response to each finding are in [docs/AUDIT.md](docs/AUDIT.md).
 
-[Pocket Fold desktop](submission/pocket-fold/desktop.png) · [Mobile invitation](submission/pocket-fold/phone-invitation.png) · [Pocket Fold motion](submission/pocket-fold/motion.mp4) · [Earlier end-to-end rehearsal](submission/rehearsal.mp4) · [Design decisions](docs/design-direction.md) · [AI usage](AI_USAGE.md)
+[AI usage](AI_USAGE.md)
 
 ## Run locally
 
@@ -183,7 +183,7 @@ The last command makes read-only calls to Diana. It checks the chain ID, festiva
 
 `npm run coverage` measures the deployed contract with [solidity-coverage](https://github.com/sc-forks/solidity-coverage) on 27 November 2026: **100% of lines (31 of 31) and 100% of branches (28 of 28)**, plus 21 of 21 statements and 7 of 7 functions, in `contracts/ClainovaClaims.sol`. The v3 contract with the guardian (`contracts/ClainovaClaimsV3.sol`, deployed since 27 November) is also at **100% of lines (47 of 47) and 100% of branches (40 of 40)**, plus 32 of 32 statements and 13 of 13 functions. To show the tests would catch a real bug, `node scripts/mutation-check.mjs` breaks one rule at a time and runs them: the same 6 rules in both contracts, plus 7 guardian rules in v3. All 19 broken versions fail, including one with the reentrancy guard removed and one where the guardian's signature is never checked. The script restores both sources and checks they are byte-identical.
 
-Browser tests launch a separate service on port 4283 with a temporary database and no external SMS. They use installed Chrome or Edge on Windows when present. Elsewhere, install Playwright Chromium or set `BROWSER_PATH`. They exercise phone, tablet and desktop widths, keyboard access, error and success states, wallet backup, follow-on payment, privacy between sessions and refund. For a deterministic refund test, the test advances only the disposable payment's expiry. The ordinary UI and the recorded demonstration use elapsed wall-clock time. To regenerate the cover and MP4, install FFmpeg on PATH, run `npx playwright install ffmpeg` and set `RECORD_DEMO=1` for the browser test.
+Browser tests launch a separate service on port 4283 with a temporary database and no external SMS. They use installed Chrome or Edge on Windows when present. Elsewhere, install Playwright Chromium or set `BROWSER_PATH`. They exercise phone, tablet and desktop widths, keyboard access, error and success states, wallet backup, follow-on payment, privacy between sessions and refund. For a deterministic refund test, the test advances only the disposable payment's expiry. The ordinary UI and the recorded demonstration use elapsed wall-clock time. To record the run as a screenshot and an MP4 in `.data/`, install FFmpeg on PATH, run `npx playwright install ffmpeg` and set `RECORD_DEMO=1` for the browser test.
 
 ## How settlement works
 
