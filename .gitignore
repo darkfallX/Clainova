@@ -18,3 +18,9 @@ submission/post-collected.png
 # solidity-coverage output (npm run coverage)
 coverage/
 coverage.json
+
+# Design process files, kept on this PC only
+docs/visual-concepts/
+docs/design-direction.md
+submission/pocket-fold/
+submission/rehearsal.mp4
