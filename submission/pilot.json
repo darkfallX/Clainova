@@ -1,0 +1,127 @@
+{
+  "network": "qorechain-diana",
+  "escrow": "0xEEc16Da3AD0C4187EBdeF81d91e3b6706159aDd1",
+  "organiser": "0xdd26606791D5B8d8B74841D11804d21c16225C0E",
+  "fromHeight": 10904200,
+  "toHeight": 10913114,
+  "built": "From Diana's own records by scripts/pilot-report.mjs; re-check with --check. No phone numbers.",
+  "summary": {
+    "funded": 5,
+    "collected": 2,
+    "collectedByNewWallets": 2,
+    "spentAfterwards": 0,
+    "notCollected": 3,
+    "refunded": 0,
+    "medianSecondsFundedToCollected": 2313,
+    "unaidedPerTesters": 0,
+    "withTesterNotes": 0
+  },
+  "payments": [
+    {
+      "reference": "3209EB97",
+      "id": "0x3209eb97bb09173dcd187cf21e734c00ff3ac421393d702bd11ac80055ef8726",
+      "amountFusd": 1,
+      "funded": {
+        "hash": "32A653AFE4911F037FCEF66E514E191C877C8A113A3CE0F5079B8BEC1C40D382",
+        "height": 10904751,
+        "time": "2026-11-28T10:34:19Z",
+        "how": "cross-VM, hybrid ML-DSA-87"
+      },
+      "state": "funded",
+      "expires": "2026-12-05T10:34:09.000Z",
+      "tester": null
+    },
+    {
+      "reference": "99F4264D",
+      "id": "0x99f4264dad3406da7c474d65c645f46a439f574f03cba76af6a56871718d3d22",
+      "amountFusd": 1,
+      "funded": {
+        "hash": "27FC2EB5CD60D87CBE810769CAF5AD826C996995523958C83CB540CE19A5ED55",
+        "height": 10904849,
+        "time": "2026-11-28T10:36:39Z",
+        "how": "cross-VM, hybrid ML-DSA-87"
+      },
+      "state": "funded",
+      "expires": "2026-12-05T10:36:33.000Z",
+      "tester": null
+    },
+    {
+      "reference": "D75F0071",
+      "id": "0xd75f00719d96a3e2abf43502283be15052c1e8d06d337c66c018fc478c1bb630",
+      "amountFusd": 1,
+      "funded": {
+        "hash": "3745910F7064200BC6EF40B3BF0EC52C0BC82053B190C9AB421B98AE977B3407",
+        "height": 10904947,
+        "time": "2026-11-28T10:38:59Z",
+        "how": "cross-VM, hybrid ML-DSA-87"
+      },
+      "state": "funded",
+      "expires": "2026-12-05T10:38:53.000Z",
+      "tester": null
+    },
+    {
+      "reference": "EBE2D4F4",
+      "id": "0xebe2d4f4ccd90f53edf1c8aefb354a2ffa85b8ad0e5454c75eab4f184c28246e",
+      "amountFusd": 1,
+      "funded": {
+        "hash": "B28F869C86020F60E885F3831DD8AC3D7A9C7F9421C7DCD48225EDA076D06960",
+        "height": 10905201,
+        "time": "2026-11-28T10:45:01Z",
+        "how": "cross-VM, hybrid ML-DSA-87"
+      },
+      "state": "collected",
+      "expires": "2026-12-05T10:44:50.000Z",
+      "wallet": {
+        "evm": "0x79FdEECd313086f7F55109f827b07fE77f34065F",
+        "native": "qor10877anf3xzr00a23p8uz0vrlualngpjl6yw4dj"
+      },
+      "collected": {
+        "hash": "F5C0ECD10A45D678F86E1E52EE2248F69B27E01AB8B0EFD90A671A4B39DACA61",
+        "height": 10905386,
+        "time": "2026-11-28T10:49:26Z",
+        "how": "cross-VM, hybrid ML-DSA-87, no EVM window"
+      },
+      "newWallet": true,
+      "walletFirstTx": {
+        "hash": "667A4C70EDFDF1A562CD74689835C7F767AFD37E76C555421F8EAE8810DC9A34",
+        "height": 10905384,
+        "time": "2026-11-28T10:49:23Z"
+      },
+      "secondsFundedToCollected": 265,
+      "spent": null,
+      "tester": null
+    },
+    {
+      "reference": "E379CEDB",
+      "id": "0xe379cedb213dcdc4476e17e0a00232146fe4705a15ba09ce651bf024ef7c5ca1",
+      "amountFusd": 1,
+      "funded": {
+        "hash": "99ABBB8237416CE3EE0249E8C4FD150E70275DF1376CC9349DA18A8A976AC006",
+        "height": 10910086,
+        "time": "2026-11-28T12:41:09Z",
+        "how": "cross-VM, hybrid ML-DSA-87"
+      },
+      "state": "collected",
+      "expires": "2026-12-05T12:41:00.000Z",
+      "wallet": {
+        "evm": "0xD53806AB58f5C32C2f07475a66eC7c4Da81f8299",
+        "native": "qor165uqd26c7hpjctc8gadxdmrufk5plq5egxnj34"
+      },
+      "collected": {
+        "hash": "F560181050036C9787EC7FDC213396ADCEDC334AB8281A14EF8BAE5538510A6D",
+        "height": 10913114,
+        "time": "2026-11-28T13:53:50Z",
+        "how": "cross-VM, hybrid ML-DSA-87, no EVM window"
+      },
+      "newWallet": true,
+      "walletFirstTx": {
+        "hash": "F560181050036C9787EC7FDC213396ADCEDC334AB8281A14EF8BAE5538510A6D",
+        "height": 10913114,
+        "time": "2026-11-28T13:53:50Z"
+      },
+      "secondsFundedToCollected": 4361,
+      "spent": null,
+      "tester": null
+    }
+  ]
+}
