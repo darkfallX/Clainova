@@ -269,7 +269,7 @@ async function counter() {
       <form id="recipientForm" novalidate>
         <div class="field"><label for="phone">Recipient phone number</label>
           <div class="group"><select id="dial" aria-label="Country calling code">
-            <option value="+234">NG +234</option><option value="+254">KE +254</option><option value="+233">GH +233</option><option value="+27">ZA +27</option>
+            <option value="NG">NG +234</option>
           </select><input type="tel" required id="phone" autocomplete="tel" placeholder="801 234 5678" aria-describedby="phoneError"></div>
           <span class="field-error" id="phoneError" aria-live="polite"></span>
         </div>
@@ -323,6 +323,21 @@ async function counter() {
   const dial = el("#dial");
   const amount = el("#amount");
   const period = el("#period");
+  // Every country's mobile numbers, checked by libphonenumber-js. Loaded
+  // with the counter only, so the recipient's page stays light.
+  const phoneLib = import("libphonenumber-js/mobile");
+  phoneLib.then(({ getCountries, getCountryCallingCode }) => {
+    const names = new Intl.DisplayNames(["en"], { type: "region" });
+    const chosen = dial.value;
+    dial.replaceChildren(
+      ...getCountries().map((c) => {
+        const o = new Option(c + " +" + getCountryCallingCode(c), c);
+        o.title = names.of(c) || c;
+        return o;
+      }),
+    );
+    dial.value = chosen;
+  });
   function showAmount(show) {
     el("#closedPocket").hidden = show;
     el("#openPocket").hidden = !show;
@@ -338,14 +353,22 @@ async function counter() {
   }
   phone.oninput = clearPhoneError;
   dial.onchange = clearPhoneError;
-  on("#recipientForm", "submit", () => {
+  on("#recipientForm", "submit", async () => {
     const entered = phone.value.replace(/[\s()-]/g, "");
-    const full = entered.startsWith("+") ? entered : dial.value + entered.replace(/^0/, "");
-    let error = "";
+    let full = "",
+      error = "";
     if (!entered) error = "Enter the recipient’s mobile number.";
-    else if (!full.startsWith(dial.value)) error = "Choose the country that matches this number.";
-    else if (!/^(?:\+234[1-9]\d{9}|\+(?:254|233|27)[1-9]\d{8})$/.test(full))
-      error = "Check the number of digits for the selected country.";
+    else if (demoSend) full = "+2348000000000";
+    else {
+      const { parsePhoneNumberFromString } = await phoneLib;
+      // A number typed with "+" picks its own country.
+      const parsed = parsePhoneNumberFromString(entered, entered.startsWith("+") ? undefined : dial.value);
+      if (!parsed?.isValid()) error = "Check this is a mobile number for the selected country.";
+      else {
+        full = parsed.number;
+        if (parsed.country && [...dial.options].some((o) => o.value === parsed.country)) dial.value = parsed.country;
+      }
+    }
     if (error) {
       phone.setAttribute("aria-invalid", "true");
       el("#phoneError").textContent = error;
