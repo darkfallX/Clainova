@@ -36,6 +36,9 @@ test("validates countries, amounts and notes", () => {
     "+254712345678",
     "+233241234567",
     "+27821234567",
+    "+14155552671",
+    "+447400123456",
+    "+919876543210",
   ])
     assert.equal(
       paymentInput({ phone, amount: "0.000001", note: "" }).amount,
@@ -45,9 +48,9 @@ test("validates countries, amounts and notes", () => {
     assert.throws(() =>
       paymentInput({ phone: "+2348012345678", amount, note: "" }),
     );
-  assert.throws(() =>
-    paymentInput({ phone: "+10000000000", amount: "2", note: "" }),
-  );
+  // Not a mobile number anywhere, too short, or missing its country code.
+  for (const phone of ["+10000000000", "+2341234567", "08012345678", "+44 20 7946 0958"])
+    assert.throws(() => paymentInput({ phone, amount: "2", note: "" }));
 });
 test("persists one invitation on retry and hides its private details", async () => {
   const { app, body, store } = fixture();
