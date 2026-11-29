@@ -156,6 +156,20 @@ const E = require("ethers");
 
   // ------------------------------------------------------------- claiming
 
+  it("asks the recipient to sign a readable QoreSign message the app builds byte for byte", async () => {
+    const { recipientClaimBytes, recipientClaimText } = await import("../../web/native.js");
+    const { id } = await fund();
+    const deadline = (await now()) + 300;
+    // A mixed-case address, as ethers prints it.
+    for (const to of [recipient.address, E.getAddress("0x" + "ab".repeat(20))]) {
+      const onChain = await contract.recipientMessage(id, to, deadline);
+      const net = Number((await rpc.getNetwork()).chainId);
+      assert.equal(onChain, E.hexlify(recipientClaimBytes(id, to, deadline, contract.target, net)));
+      assert.ok(E.toUtf8String(onChain).startsWith("qorechain-msg-v1|qorechain-diana|Clainova: collect payment 0x"));
+    }
+    console.log("      the recipient signs: " + recipientClaimText(id, recipient.address, deadline, contract.target, 31337));
+  });
+
   it("pays the recipient when the secret, their own signature and the attestation all check out", async () => {
     const { id, secret } = await fund();
     const p = await proof(id);
