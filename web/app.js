@@ -902,6 +902,25 @@ function startVerificationTimer({ validFor, retryIn }) {
   update();
 }
 
+// What QoreChain did in this collection, in plain words, with the proof link.
+function onChain(r) {
+  if (local) return ""; // rehearsal never touches the chain
+  const fact = r.evidence?.collection;
+  const link = fact?.native
+    ? ' <a target="_blank" rel="noreferrer" href="https://explore.qore.network/tx/' + esc(fact.native) + '">See it on Diana</a>'
+    : "";
+  const lane = fact && !fact.crossVm
+    ? "Collected inside a one-transaction EVM window that QoreX opened with your ML-DSA-87 key."
+    : "Collected in one hybrid-signed MsgCrossVMCall: no EVM window, no classical-only transaction.";
+  return (
+    '<section class="step"><h3>What QoreChain just did</h3><ol class="notes">' +
+    "<li><strong>Your key</strong><span>This wallet’s ML-DSA-87 key is registered and proven on Diana.</span></li>" +
+    "<li><strong>The checks</strong><span>The escrow asked pqcKeyStatus (0x0a02) about your key and pqcVerify (0x0a01) about the attestation before paying you.</span></li>" +
+    "<li><strong>The collection</strong><span>" + lane + link + "</span></li>" +
+    "<li><strong>Next, from this wallet</strong><span>Swap a little fUSD for fees in QoreChain’s own pool, seal a note with ML-KEM-1024, and send it on.</span></li>" +
+    "</ol></section>"
+  );
+}
 async function collect() {
   const r = await invite("");
   clearTimeout(verificationTimer);
@@ -927,6 +946,7 @@ async function collect() {
               ],
             ]) +
             walletBox() +
+            onChain(r) +
             '<div id="follow"></div><div id="notes"></div><div id="pq"></div>',
           receipt(r),
         ),
