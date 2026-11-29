@@ -1,5 +1,5 @@
 // Attacks on the escrow contract's own checks, for /try/steal. Each one is a
-// read-only eth_call against ClainovaClaimsV3 on Diana: nothing is broadcast,
+// read-only eth_call against the live escrow on Diana: nothing is broadcast,
 // no gas is spent, and only Diana's answer leaves the server. Signatures made
 // here are never returned and are dropped after the call.
 import { Wallet, getBytes, hexlify } from "ethers";
@@ -10,7 +10,10 @@ const REST = "https://api-testnet.qore.host";
 // submission/diana-deployment-v3.json.
 export const GUARDIAN_FREEZE = "24461513859F47166D0B52947DDD8902CC2E40E292CBE43643920846310E92E8";
 
-export function createProbes({ escrow, signer, waiting, keyedWallet, fetchTx = defaultFetchTx, clock = () => Math.floor(Date.now() / 1000) }) {
+// keyed: a wallet with a registered, possession-proven ML-DSA-87 key. On V4 it
+// also signs the claim sentence (sign), and secretFor gives a payment's link secret.
+export function createProbes({ escrow, signer, waiting, keyedWallet, version = 3, sign, secretFor, fetchTx = defaultFetchTx, clock = () => Math.floor(Date.now() / 1000) }) {
+  const v4 = version >= 4;
   // Diana's answer to a call, word for word.
   async function answer(call) {
     try {
@@ -30,26 +33,35 @@ export function createProbes({ escrow, signer, waiting, keyedWallet, fetchTx = d
     bytes[1000] ^= 1;
     return hexlify(bytes);
   };
+  // A claim as the escrow version expects it, read-only.
+  async function claim(id, from, deadline, attestationSig, { secret } = {}) {
+    if (!v4) return escrow.claim.staticCall(id, deadline, attestationSig, { from });
+    const mine = sign(await escrow.recipientMessage(id, from, deadline));
+    return escrow.claim.staticCall(id, deadline, secret ?? secretFor(id), [attestationSig], mine, { from });
+  }
+  function payment() {
+    const id = waiting();
+    requireThat(id, "No demo payment is waiting right now. Try again in a minute.", 409);
+    return id;
+  }
   const kinds = {
     // A wallet with a proven ML-DSA-87 key presents a real attestation with
     // one bit changed. The same call with the untouched signature passes, so
     // the bit is the only reason for the refusal.
     async bitflip() {
-      const id = waiting();
-      requireThat(id, "No demo payment is waiting right now. Try again in a minute.", 409);
+      const id = payment();
       const { deadline, signature } = await attestation(id, keyedWallet);
-      const refused = await answer(() => escrow.claim.staticCall(id, deadline, flip(signature), { from: keyedWallet }));
-      const control = await answer(() => escrow.claim.staticCall(id, deadline, signature, { from: keyedWallet }));
+      const refused = await answer(() => claim(id, keyedWallet, deadline, flip(signature)));
+      const control = await answer(() => claim(id, keyedWallet, deadline, signature));
       return { ...refused, control: control.refused ? control.reason : "Accepted" };
     },
     // A perfectly valid attestation for an ordinary account with no
     // post-quantum key. pqcKeyStatus refuses it before the signature matters.
     async classical() {
-      const id = waiting();
-      requireThat(id, "No demo payment is waiting right now. Try again in a minute.", 409);
+      const id = payment();
       const account = Wallet.createRandom().address;
       const { deadline, signature } = await attestation(id, account);
-      return answer(() => escrow.claim.staticCall(id, deadline, signature, { from: account }));
+      return answer(() => claim(id, account, deadline, signature));
     },
     // Replays the guardian's real, already used freeze signature.
     async replay() {
@@ -59,6 +71,19 @@ export function createProbes({ escrow, signer, waiting, keyedWallet, fetchTx = d
       const data = hexlify(Buffer.from(message.payload, "base64"));
       return answer(() => escrow.runner.call({ to: escrow.target, data }));
     },
+    // V4: everything valid except the link secret.
+    ...(v4
+      ? {
+          async secret() {
+            const id = payment();
+            const { deadline, signature } = await attestation(id, keyedWallet);
+            const wrong = hexlify(Wallet.createRandom().privateKey);
+            const refused = await answer(() => claim(id, keyedWallet, deadline, signature, { secret: wrong }));
+            const control = await answer(() => claim(id, keyedWallet, deadline, signature));
+            return { ...refused, control: control.refused ? control.reason : "Accepted" };
+          },
+        }
+      : {}),
   };
   return {
     kinds: Object.keys(kinds),
