@@ -6,6 +6,18 @@
 
 **Try it in about two minutes, with no phone or wallet needed: [clainova.onrender.com/try](https://clainova.onrender.com/try).** Everything uses test money on QoreChain's Diana test network.
 
+| On QoreChain Diana | |
+|---|---|
+| Live escrow contract | **ClainovaClaimsV3** `0xEEc16Da3AD0C4187EBdeF81d91e3b6706159aDd1`, source [contracts/ClainovaClaimsV3.sol](contracts/ClainovaClaimsV3.sol), [deployment record](submission/diana-deployment-v3.json) |
+| Post-quantum checks in the contract | `pqcVerify` (0x0a01) and `pqcKeyStatus` (0x0a02), both in `claim` |
+| Audit | Three QCAI reports in [docs/audit/](docs/audit/), every finding answered in [docs/AUDIT.md](docs/AUDIT.md) |
+| Earlier versions, retired | v2 `0x5fD1e7D06Eb60AEdDe19B4bFcEA3242F293b65F6` ([contracts/ClainovaClaims.sol](contracts/ClainovaClaims.sol)), v1 `0x72fdfB887a73Ab6aBBEB1602F9d16dB29604d822` |
+| Test token | fUSD `0x97143B771D34ddb9130b807b135Ae675A5a963CA` |
+| Deployer and sponsor | `qor19ua0dd96enusf63r7fsqlrc7zzezrahvg6h2hy` |
+| Organiser for the outside test | `qor1m5nxqeu36kud3d6gg8g3spxjrstzyhqw2xuw22` |
+| Try-to-steal wallets | `qor12wv3gfdeuaw27w4gvfg6h09qqa2edrgyqksv4t`, `qor1nddwhs8gk4es7apnc0utj9gzx50awlq285j9w6`, `qor1pw4ygw4pqf66ur9lls706dejdvgur7j52026tg` |
+| What we found and reported to QoreChain | [docs/qorechain-feedback.md](docs/qorechain-feedback.md) |
+
 ## How it works
 
 1. **You send.** Type the person's phone number, from any country, and the amount. Texts go out from the organiser's own phone, so a text to another country costs what their SIM charges for it.
@@ -225,4 +237,22 @@ The board counts issued payments, opened links, successful codes and completed c
 
 ## Dependencies and licence
 
-Original application code is MIT licensed. QoreChain PQC supplies ML-DSA-87, QoreSign constructs registrations and hybrid signatures, and the wallet adapter composes scoped windows. QoreSeal (Apache-2.0) seals notes with ML-KEM-1024 and builds the key registration, and QoreX types (Apache-2.0) supply the QoreX provider helpers. Cosmos protobuf types encode the native transaction envelope. Ethers handles EVM access, wallet signatures and encrypted backups. Node SQLite persists application state. Africa's Talking supplies SMS transport, and SMS Gateway for Android (Apache-2.0) can send it from the organiser's own phone. Hardhat, solc-js, esbuild, Playwright and axe-core support build and validation. Outfit is bundled from Fontsource under the SIL Open Font License. The app was built from the supplied concept without a starter application.
+Original application code is MIT licensed ([LICENSE](LICENSE)). The app was built from the supplied concept without a starter template. It uses these libraries and QoreChain kits:
+
+| Package | Licence | What it does here |
+|---|---|---|
+| `@qorechain/pqc` (QoreChain PQC) | Apache-2.0 | ML-DSA-87 keys and signatures |
+| `@qorechain/qoresign` (QoreSign) | Apache-2.0 | Key registration with proof of possession and hybrid signatures |
+| `@qorechain/wallet-adapter` | Apache-2.0 | Scoped EVM window messages |
+| `@qorechain/qoreseal` (QoreSeal) | Apache-2.0 | ML-KEM-1024 sealed notes and the encryption-key registration |
+| `@qorechain/qorex-types` | Apache-2.0 | Finding and talking to the QoreX extension |
+| `@qorechain/qorex-wallet-mock` | Apache-2.0 | QoreX stand-in for tests |
+| `cosmjs-types` | Apache-2.0 | Encodes native QoreChain transactions |
+| `ethers` | MIT | EVM calls, wallet signatures and encrypted backups |
+| `libphonenumber-js` | MIT | Checks mobile numbers from every country |
+| `africastalking` | MIT | SMS through Africa's Talking |
+| SMS Gateway for Android, Traccar SMS Gateway | Apache-2.0 | Send texts from the organiser's own phone (apps, not packages) |
+| Hardhat, solc-js, solidity-coverage, esbuild, Playwright, axe-core | MIT and others | Build, contract tests, coverage, browser tests, accessibility checks |
+| Outfit font (Fontsource) | SIL Open Font License | The app's typeface ([docs/Outfit-LICENSE.txt](docs/Outfit-LICENSE.txt)) |
+
+Node's built-in SQLite stores the app's records.
