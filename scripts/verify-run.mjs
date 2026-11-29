@@ -3,7 +3,9 @@
 import fs from "node:fs";
 import { Interface, JsonRpcProvider, getBytes } from "ethers";
 import { addressFromBytes } from "@qorechain/qoresign";
-const REST = "https://api-testnet.qore.host";
+import { PUBLIC_ENDPOINTS, RestClient, getTx } from "@qorechain/sdk";
+// Native reads go through the official QoreChain SDK.
+const rest = new RestClient(PUBLIC_ENDPOINTS.testnet.rest, { timeoutMs: 20000 });
 const run = JSON.parse(fs.readFileSync("submission/diana-run.json"));
 const rpc = new JsonRpcProvider("https://evm-testnet.qore.host", 9800, {
   staticNetwork: true,
@@ -49,12 +51,7 @@ function escrowEvent(receipt, name, id) {
   }
 }
 async function native(hash, type, account) {
-  const { tx, tx_response: out } = await retry(async () => {
-    const res = await fetch(REST + "/cosmos/tx/v1beta1/txs/" + hash, {
-      signal: AbortSignal.timeout(20000),
-    });
-    return res.json();
-  });
+  const { tx, tx_response: out } = await retry(() => getTx(rest, hash));
   const message = tx?.body.messages[0];
   check(
     Number(out?.code) === 0 &&
