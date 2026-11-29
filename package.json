@@ -27,6 +27,7 @@
     "libphonenumber-js": "1.13.17"
   },
   "devDependencies": {
+    "@qorechain/qorescan": "0.1.0",
     "@qorechain/qorex-wallet-mock": "0.1.0",
     "@qorechain/sdk": "0.14.0",
     "axe-core": "4.10.3",
