@@ -255,6 +255,16 @@ const E = require("ethers");
     await assert.rejects(contract.refund(own.id), /Refund unavailable/);
   });
 
+  it("refunds at the expiry second, never one second before", async () => {
+    const { id } = await fund({ seconds: 600 });
+    const { expiry } = await contract.payments(id);
+    await hre.network.provider.send("evm_setNextBlockTimestamp", [Number(expiry) - 1]);
+    await assert.rejects(contract.refund(id), /Refund unavailable/);
+    await hre.network.provider.send("evm_setNextBlockTimestamp", [Number(expiry)]);
+    await (await contract.refund(id)).wait();
+    assert.equal((await contract.payments(id)).state, 3n);
+  });
+
   it("never refunds a collected payment", async () => {
     const { id, secret } = await fund({ seconds: 600 });
     await (await claim(await proof(id), id, secret)).wait();
