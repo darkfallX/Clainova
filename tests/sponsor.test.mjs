@@ -22,6 +22,7 @@ import { FEST } from "../server/common.mjs";
 import { smsChannel } from "../server/sms.mjs";
 import { nativeKeys, qorAddress } from "../web/native.js";
 
+const ESCROW = "0xEEc16Da3AD0C4187EBdeF81d91e3b6706159aDd1";
 // Fake Diana: accepts a transaction only when its sequence is the next one.
 function fixture({ registered = true, balance = 0n } = {}) {
   const wallet = HDNodeWallet.createRandom(),
@@ -65,6 +66,7 @@ function fixture({ registered = true, balance = 0n } = {}) {
       net,
       wait: async () => {},
       clock: () => time,
+      escrow: ESCROW,
     });
   return { chain, keys, store, start, tick: (n) => (time += n) };
 }
@@ -228,3 +230,28 @@ test("the test outbox is refused for field trials and stays private to the serve
     fs.rmSync(folder, { recursive: true, force: true });
   }
 });
+test("the sponsor funds demo payments in one hybrid-signed transaction", async () => {
+  const { chain, keys, start } = fixture();
+  const sponsor = await start();
+  const rows = [1, 2, 3].map((i) => ({ salt: "0x" + String(i).repeat(64), amount: 1000000, expiry: 1900000000 }));
+  const hash = await sponsor.fundDemo(rows);
+  assert.equal(chain.sent.length, 1);
+  const tx = TxRaw.decode(Buffer.from(chain.sent[0].raw, "base64"));
+  const types = TxBody.decode(tx.bodyBytes).messages.map((m) => m.typeUrl.split(".").pop());
+  // Convert the bank fUSD, approve the escrow, then fund each payment.
+  assert.deepEqual(types, ["MsgConvertCoin", "MsgCrossVMCall", "MsgCrossVMCall", "MsgCrossVMCall", "MsgCrossVMCall"]);
+  assert.equal(hash, hashOf(chain.sent[0].raw));
+  assert.equal(
+    verifyHybridTx({
+      txBytes: Buffer.from(chain.sent[0].raw, "base64"),
+      chainId: "qorechain-diana",
+      accountNumber: 7,
+      classicalPublicKey: keys.classicalKey.publicKey,
+      classicalKeyType: "eth_secp256k1",
+      pqPublicKey: keys.pqKey.publicKey,
+    }).valid,
+    true,
+  );
+  await assert.rejects(sponsor.fundDemo([]), /Nothing to fund/);
+});
+
