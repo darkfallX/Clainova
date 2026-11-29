@@ -121,6 +121,9 @@ export const crossVmGas = {
   // Converting 0.01 fUSD to a bank coin and swapping it used 528k.
   swap: 650000n,
   claim: 1100000n,
+  // ClainovaClaimsV4 checks two ML-DSA-87 signatures: 1,245,922 measured on Diana
+  // (FFBF8FE5…01AB), and about 75k more with the encryption-key registration.
+  claimV4: 1350000n,
   fund: 750000n,
   refund: 500000n,
   transfer: 400000n,
