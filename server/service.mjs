@@ -348,6 +348,61 @@ export function service({ store, authority, live, config, clock = now }) {
             clock() - (row.taken || 0) > 7200,
         ).length;
     },
+    // Keeps "Only collect" stocked across restarts. Demo payments funded by the
+    // sponsor use numbered slots whose salt comes from the server's own key, so
+    // after a restart (which empties the database) the server finds the ones
+    // still waiting on Diana and offers them again. When fewer than two wait,
+    // the sponsor funds three more in one hybrid-signed transaction.
+    async refillPool({ keep = 2, add = 3, slots = 60 } = {}) {
+      if (local || !this.demo || !live.fundDemo) return { pool: this.pool() };
+      return locked("refill", async () => {
+        const sender = live.sponsorAddress,
+          fresh = [];
+        let restored = 0;
+        for (let i = 0; i < slots && fresh.length < add; i++) {
+          const salt = "0x" + store.sign("demo-slot:" + sender + ":" + i),
+            id = claimId(sender, salt);
+          if (store.get(id)) continue;
+          const p = await live.read(id);
+          const row = {
+            amount: p.state === "draft" ? 1000000 : p.amount,
+            note: "Clainova demo",
+            cohort: "demo",
+            demo: true,
+            requestKey: "slot:" + i,
+            phone: null,
+            last4: "",
+            id,
+            owner: "organiser",
+            sender,
+            salt,
+            created: clock(),
+            expiry: p.state === "draft" ? clock() + 2505600 : p.expiry,
+            state: "draft",
+            delivery: "code shown on the page",
+          };
+          if (p.state === "funded" && p.expiry > clock() + 3600) {
+            store.save(row);
+            await sync(row);
+            restored++;
+          } else if (p.state === "draft") fresh.push(row);
+        }
+        let funded = 0;
+        if (this.pool() < keep && fresh.length) {
+          // Saved first, so a crash mid-funding is found again on Diana later.
+          for (const row of fresh) store.save(row);
+          const hash = await live.fundDemo(fresh);
+          for (const row of fresh) {
+            const synced = await sync(row);
+            if (synced.state !== "funded") continue;
+            funded++;
+            const fact = await live.evidence?.(row, "funding", hash).catch(() => null);
+            if (fact) store.patch(row.id, { evidence: { funding: fact } });
+          }
+        }
+        return { pool: this.pool(), restored, funded };
+      });
+    },
     async take(visitor) {
       requireThat(this.demo, "Demo payments are off.", 404);
       return locked("demo", async () => {
