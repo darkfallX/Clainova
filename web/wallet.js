@@ -58,6 +58,7 @@ const tokenCalls = new Interface(erc20),
   escrowV4 = new Interface([
     "function fund(bytes32,uint128,uint64,bytes32)",
     "function claim(bytes32,uint64,bytes32,bytes[],bytes)",
+    "function fundMany((bytes32,uint128,uint64,bytes32)[])",
   ]);
 // The demo sender keeps its wallet in its own slot, so the same browser can also
 // be the recipient with a different wallet.
@@ -320,6 +321,30 @@ const EVM_GAS = { claim: 600000n, claimV4: 1300000n, fund: 150000n, transfer: 80
         cfg.contract,
         await claimData(row, a),
         v4 ? "claimV4" : "claim",
+      );
+    },
+    // Bulk payouts (V4): approve the total once and fund every payment with one
+    // fundMany call, in one hybrid-signed transaction.
+    async fundMany(rows, allowConversion = false) {
+      if (!v4) throw Error("Paying several people at once needs the V4 escrow.");
+      if (external) throw Error("Bulk payouts need a Clainova wallet. With QoreX, send payments one at a time.");
+      const total = rows.reduce((sum, r) => sum + BigInt(r.amount), 0n);
+      const token = new Contract(cfg.token, erc20, wallet);
+      const shortfall = total - (await token.balanceOf(wallet.address));
+      if (shortfall > 0n && !allowConversion)
+        throw Error("Insufficient ERC-20 test fUSD. Enable faucet conversion or fund your ERC-20 balance.");
+      const conversion = shortfall > 0n ? convertFusd(qorAddress(wallet.address), wallet.address, cfg.token, shortfall) : undefined;
+      const approval = (await token.allowance(wallet.address, cfg.contract)) < total;
+      progress("Funding " + rows.length + " payments in one post-quantum transaction…");
+      return call(
+        [
+          ...(approval ? [{ to: cfg.token, data: tokenCalls.encodeFunctionData("approve", [cfg.contract, total]) }] : []),
+          { to: cfg.contract, data: escrowV4.encodeFunctionData("fundMany", [rows.map((r) => [r.salt, r.amount, r.expiry, r.secretCommit])]) },
+        ],
+        // Measured: approve and fundMany for 3, with a conversion, used 1,066,430.
+        500000n + 120000n * BigInt(rows.length),
+        conversion,
+        true,
       );
     },
     async refund(row) {
