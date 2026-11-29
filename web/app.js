@@ -1280,7 +1280,7 @@ async function pilot() {
 const PROBES = [
   ["bitflip", "One flipped bit", "A wallet with a proven ML-DSA-87 key presents a real verifier attestation with one of its 4,627 bytes changed. pqcVerify (0x0a01) decides."],
   ["classical", "No post-quantum key", "A perfectly valid attestation, presented by an ordinary account with only a classical key. pqcKeyStatus (0x0a02) decides."],
-  ["replay", "Replayed guardian signature", "The guardian’s real ML-DSA-87 freeze signature from 27 November, sent again. Each guardian signature works once."],
+  ["replay", "Replayed guardian signature", "The guardian’s real ML-DSA-87 freeze signature, already used on Diana, sent again. Each guardian signature works once."],
   ["secret", "Wrong link secret", "A wallet with a proven key, a valid attestation and its own signature, but not the secret from the invitation link. The escrow checks it against the commitment stored at funding."],
 ];
 async function steal() {
