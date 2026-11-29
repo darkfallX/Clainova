@@ -90,3 +90,11 @@ contract TokenFixture {
     function transfer(address to,uint256 n) external returns(bool){balanceOf[msg.sender]-=n;balanceOf[to]+=n;return true;}
     function transferFrom(address from,address to,uint256 n) external returns(bool){allowance[from][msg.sender]-=n;balanceOf[from]-=n;balanceOf[to]+=n;return true;}
 }
+// pqcKeyStatus double that also returns the registered public key, for V4's
+// check of the recipient's own ML-DSA-87 signature.
+contract KeyRegistryFixture {
+    struct S { bool active; uint8 algorithm; bytes key; bool proven; }
+    mapping(address => S) private s;
+    function set(address a, bool active, uint8 algorithm, bytes calldata key, bool proven) external { s[a] = S(active, algorithm, key, proven); }
+    function pqcKeyStatus(address a) external view returns (bool, uint8, bytes memory, bool) { S memory x = s[a]; return (x.active, x.algorithm, x.key, x.proven); }
+}
