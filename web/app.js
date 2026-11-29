@@ -764,6 +764,7 @@ async function ledger() {
         '<p class="empty">No payments yet. <a href="/">Create your first invitation</a>.</p>') +
       '</div><div class="actions">' +
       action("refresh", "Refresh ledger") +
+      (rows.length ? action("csv", "Download CSV") : "") +
       "</div>",
     "ledger",
   );
@@ -781,6 +782,22 @@ async function ledger() {
       .forEach((n) => countUp(n, Number(n.dataset.count), (x) => String(Math.round(x)), 700));
   stagger([...document.querySelectorAll(".entry")]);
   click("#refresh", ledger);
+  // An accounting export of every receipt. No phone numbers: the masked one only.
+  click("#csv", () => {
+    const iso = (t) => (t ? new Date(t * 1000).toISOString() : "");
+    const cell = (v) => '"' + String(v ?? "").replaceAll('"', '""') + '"';
+    const head = ["Reference", "Note", "Recipient", "Amount (test fUSD)", "State", "Created", "Collect by", "Ended", "Collected into", "Funding tx", "Collection tx", "Refund tx"];
+    const lines = rows.map((r) =>
+      [r.id.slice(2, 10).toUpperCase(), r.note, r.mask, money(r.amount), state(r), iso(r.created), iso(r.expiry), iso(r.ended), r.destination,
+        r.evidence?.funding?.hash, r.evidence?.collection?.hash, r.evidence?.refund?.hash].map(cell).join(","),
+    );
+    const blob = new Blob([[head.map(cell).join(","), ...lines].join(String.fromCharCode(13, 10)) + String.fromCharCode(13, 10)], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "clainova-receipts-" + new Date().toISOString().slice(0, 10) + ".csv";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
   rows.forEach((r, i) =>
     click("#row" + i, () => {
       function detail() {
