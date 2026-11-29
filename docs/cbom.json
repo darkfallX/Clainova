@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:dfd2b918-d5b8-550a-9a7f-ce10edc3c1cc",
+  "serialNumber": "urn:uuid:c6640f20-842e-5b18-86fb-9d0d849aca5d",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-29T13:20:16Z",
+    "timestamp": "2026-11-29T20:37:58Z",
     "tools": {
       "components": [
         {
@@ -184,7 +184,7 @@
       },
       {
         "name": "qorescan:chain:protocol-features",
-        "value": "353 enabled at height 10971193 (33 PQC-related listed)"
+        "value": "353 enabled at height 10989105 (33 PQC-related listed)"
       },
       {
         "name": "qorescan:chain:pqc:hybrid-signature-mode",
@@ -236,7 +236,7 @@
       },
       {
         "name": "qorescan:solidity:files",
-        "value": "2"
+        "value": "3"
       }
     ]
   },
@@ -579,7 +579,7 @@
           {
             "location": "https://api-testnet.qore.host/cosmos/base/tendermint/v1beta1/validatorsets/latest?pagination.limit=1000",
             "symbol": "validators[].pub_key",
-            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 10971194"
+            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 10989106"
           }
         ]
       },
@@ -745,6 +745,72 @@
             "additionalContext": "Keccak-256 hash"
           },
           {
+            "location": "ClainovaClaimsV4.sol",
+            "line": 67,
+            "symbol": "keccak256",
+            "additionalContext": "Keccak-256 hash"
+          },
+          {
+            "location": "ClainovaClaimsV4.sol",
+            "line": 70,
+            "symbol": "keccak256",
+            "additionalContext": "Keccak-256 hash"
+          },
+          {
+            "location": "ClainovaClaimsV4.sol",
+            "line": 71,
+            "symbol": "keccak256",
+            "additionalContext": "Keccak-256 hash"
+          },
+          {
+            "location": "ClainovaClaimsV4.sol",
+            "line": 135,
+            "symbol": "keccak256",
+            "additionalContext": "Keccak-256 hash"
+          },
+          {
+            "location": "ClainovaClaimsV4.sol",
+            "line": 206,
+            "symbol": "keccak256",
+            "additionalContext": "Keccak-256 hash"
+          },
+          {
+            "location": "ClainovaClaimsV4.sol",
+            "line": 266,
+            "symbol": "keccak256",
+            "additionalContext": "Keccak-256 hash"
+          },
+          {
+            "location": "ClainovaClaimsV4.sol",
+            "line": 282,
+            "symbol": "keccak256",
+            "additionalContext": "Keccak-256 hash"
+          },
+          {
+            "location": "ClainovaClaimsV4.sol",
+            "line": 300,
+            "symbol": "keccak256",
+            "additionalContext": "Keccak-256 hash"
+          },
+          {
+            "location": "ClainovaClaimsV4.sol",
+            "line": 302,
+            "symbol": "keccak256",
+            "additionalContext": "Keccak-256 hash"
+          },
+          {
+            "location": "ClainovaClaimsV4.sol",
+            "line": 303,
+            "symbol": "keccak256",
+            "additionalContext": "Keccak-256 hash"
+          },
+          {
+            "location": "ClainovaClaimsV4.sol",
+            "line": 311,
+            "symbol": "keccak256",
+            "additionalContext": "Keccak-256 hash"
+          },
+          {
             "location": "https://api-testnet.qore.host/cosmos/evm/vm/v1/params",
             "symbol": "evm",
             "additionalContext": "EVM lane: transactions signed with ECDSA secp256k1 over Keccak-256; ecrecover (0x01), sha256 (0x02) and ripemd160 (0x03) precompiles"
@@ -846,6 +912,42 @@
           {
             "location": "ClainovaClaimsV3.sol",
             "line": 145,
+            "symbol": "pqcVerify",
+            "additionalContext": "QoreChain pqcVerify precompile (0x0A01): ML-DSA-87 signature verification"
+          },
+          {
+            "location": "ClainovaClaimsV4.sol",
+            "line": 80,
+            "symbol": "pqcVerify",
+            "additionalContext": "QoreChain pqcVerify precompile (0x0A01): ML-DSA-87 signature verification"
+          },
+          {
+            "location": "ClainovaClaimsV4.sol",
+            "line": 81,
+            "symbol": "pqcKeyStatus",
+            "additionalContext": "QoreChain pqcKeyStatus precompile (0x0A02): reads an account's registered ML-DSA-87 key"
+          },
+          {
+            "location": "ClainovaClaimsV4.sol",
+            "line": 217,
+            "symbol": "pqcKeyStatus",
+            "additionalContext": "QoreChain pqcKeyStatus precompile (0x0A02): reads an account's registered ML-DSA-87 key"
+          },
+          {
+            "location": "ClainovaClaimsV4.sol",
+            "line": 220,
+            "symbol": "pqcVerify",
+            "additionalContext": "QoreChain pqcVerify precompile (0x0A01): ML-DSA-87 signature verification"
+          },
+          {
+            "location": "ClainovaClaimsV4.sol",
+            "line": 231,
+            "symbol": "pqcVerify",
+            "additionalContext": "QoreChain pqcVerify precompile (0x0A01): ML-DSA-87 signature verification"
+          },
+          {
+            "location": "ClainovaClaimsV4.sol",
+            "line": 294,
             "symbol": "pqcVerify",
             "additionalContext": "QoreChain pqcVerify precompile (0x0A01): ML-DSA-87 signature verification"
           },
@@ -1556,7 +1658,7 @@
           {
             "location": "https://api-testnet.qore.host/cosmos/base/tendermint/v1beta1/validatorsets/latest?pagination.limit=1000",
             "symbol": "validators[].pub_key",
-            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 10971194"
+            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 10989106"
           }
         ]
       },
