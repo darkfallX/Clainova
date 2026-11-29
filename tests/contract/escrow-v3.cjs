@@ -4,7 +4,7 @@
 const assert = require("node:assert/strict");
 const hre = require("hardhat");
 const E = require("ethers");
-(process.env.ESCROW_ONLY === "ClainovaClaims" ? describe.skip : describe)("Clainova escrow v3 guardian", function () {
+(process.env.ESCROW_ONLY && process.env.ESCROW_ONLY !== "ClainovaClaimsV3" ? describe.skip : describe)("Clainova escrow v3 guardian", function () {
   this.timeout(120000);
   let artifacts, rpc, sender, recipient, other, token, contract, check, registry, verifier, guardian, intruder;
   let seq = 0;
