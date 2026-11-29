@@ -1747,3 +1747,12 @@ dialog[open]::backdrop {
 .bait .code {
   margin-top: 6px;
 }
+/* Steal page: attacks on the contract's own checks */
+#probes li button {
+  justify-self: start;
+  margin-top: 6px;
+}
+#probes .probe:not(:empty) {
+  margin-top: 4px;
+  font-weight: 600;
+}
