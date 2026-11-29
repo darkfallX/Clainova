@@ -52,7 +52,7 @@ Claude Code's notes on its own change. This is not an independent review.
 | Low | Receipts | Diana records no EVM log for a cross-VM call. A receipt is now checked from the signed payload, the `crossvm_response` event and the escrow's state, so a funding transaction can't pass as a collection and a receipt can't be moved to another payment. Unreported receipts are found through the native transaction index. |
 | Info | QoreX accounts | QoreX signs its own EVM transactions and refuses window requests from dApps, so a QoreX account keeps the window path. |
 
-## Planned for V4: a secret in the link
+## V4, deployed 29 November: a secret in the link
 
 **The gap it closes.** In V3 the contract pays whoever the verifier's ML-DSA-87 key attests. Anyone who steals that key (the `VERIFIER_SEED` on the server) can attest their own wallet for every open payment and drain them before the guardian freezes claims.
 
@@ -60,4 +60,4 @@ Claude Code's notes on its own change. This is not an independent review.
 
 **The honest limit.** The server writes the text message, so a server that is fully taken over sees the link and its secret as well as the verifier key. The secret protects against a leaked verifier key, a leaked backup or a rogue verifier, not against a hacked server. Sending the text from the organiser's own device without the server would close that too.
 
-**Why it is not in V3.** It changes the contract that holds the money, which means new tests, a new QCAI audit stage, a new deployment and moving the live app, a few days before the deadline. V3's guardian already lets an offline ML-DSA-87 key freeze claims and replace a leaked verifier key. The change is small and written down here so it can follow the festival.
+**Shipped.** ClainovaClaimsV4 (`0x014f92c539d57D36d7F3676a93354EB5670B934B`) does this, and also checks the recipient's own ML-DSA-87 signature with `pqcVerify` against the key `pqcKeyStatus` returns, and takes attestations from k of n verifier keys. The server derives each link secret from its data key, so it survives restarts; that is the limit above in practice. 23 contract tests with real signatures, 100% of lines and 63 of 64 branches (the missing one is `_decimal(0)`, which no deadline or chain id reaches), and all 19 deliberately broken versions fail them. [Record](../submission/diana-deployment-v4.json)
