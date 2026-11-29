@@ -61,4 +61,5 @@ Notes for the QoreChain team from building Clainova, 25 November 2026. Each one 
 
 - **See it:** with `@qorechain/wallet-adapter` 0.6.0, bundle `import { openEvmWindowMsg } from "@qorechain/wallet-adapter"` for the browser with esbuild (`--platform=browser`).
 - **Result:** the build fails with `Could not resolve "crypto"`, from `src/phantom.js` line 57, which the main entry loads even when an app only wants the EVM window message. Importing `src/evm-window.js` directly builds to about 5 KB, which is what Clainova does today (`web/native.js`).
-- **Suggested fix:** use the Web Crypto API in `phantom.js` or load it only when the Phantom helpers are used, and add per-feature entry points in `exports` (for example `@qorechain/wallet-adapter/evm-window`) so browser apps never reach into `src/`.
+- **Why:** `phantom.js` already uses Web Crypto when it exists, but its Node fallback `await import('crypto')` is still a static string, so bundlers try to resolve it for the browser.
+- **Suggested fix:** move the Node fallback behind a `browser` or `node` condition in `exports` (or a `"browser": { "crypto": false }` field), and add per-feature entry points such as `@qorechain/wallet-adapter/evm-window`, so browser apps never reach into `src/`.
