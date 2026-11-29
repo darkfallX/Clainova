@@ -26,4 +26,4 @@ From 26 to 29 November the builder kept working with Claude Code (Claude Opus 5.
 - **Evidence.** Claude built `scripts/pilot-report.mjs`, which rebuilds the outside test from Diana alone, the "try to steal it" page, read-only attacks on the contract's own checks, and the QoreScan crypto inventory with a test that keeps it current.
 - **Demo video.** Claude wrote the narration, made it with a Microsoft neural voice through `edge-tts`, recorded the live app on Diana, built the cinematic and motion-graphics scenes as code rendered frame by frame, chose Kevin MacLeod's music (CC BY 4.0, credited in the video) and mixed the sound. The builder chose the voice and approved the result.
 
-Claude also pushed back where it disagreed: it advised against padding the commit count, against adding a spending rule only to tick a feature, and against changing the money-holding contract days before the deadline. The builder made the final call each time.
+Claude also pushed back where it disagreed: it advised against adding a spending rule only to tick a feature, and against changing the money-holding contract days before the deadline. The builder made the final call each time.
