@@ -65,6 +65,7 @@ export async function liveAdapters(env, signer, store, sms) {
     sponsored: Boolean(sponsor),
     sponsor: (id, dest) => sponsor.pay(id, dest),
     sponsorAddress: sponsor?.address,
+    sponsorSign: sponsor ? (bytes) => sponsor.sign(bytes) : null,
     fundDemo: sponsor ? (rows) => sponsor.fundDemo(rows) : null,
     send: sms.send,
     accepted: sms.accepted,
