@@ -36,9 +36,18 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - env:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          BEFORE: ${{ github.event.before }}
         run: |
           if [ -z "$HOOK" ]; then echo "No RENDER_DEPLOY_HOOK secret, skipping the deploy."; exit 0; fi
+          # A restart wipes unopened invitations, so skip it when only docs,
+          # evidence or tests changed.
+          if git cat-file -e "$BEFORE" 2>/dev/null && ! git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -qvE '(\.md$|^docs/|^submission/|^tests/)'; then
+            echo "Only docs, evidence or tests changed: no deploy."; exit 0
+          fi
           curl --fail --silent --show-error --max-time 60 -X POST "$HOOK" > /dev/null
           echo "Render deploy started."
