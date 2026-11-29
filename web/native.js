@@ -5,6 +5,7 @@ import {
   buildRegisterPqKeyMessage,
   classicalKeyFromPrivate,
   deriveCanonicalPqKey,
+  messagePqSignBytes,
   signHybrid,
 } from "@qorechain/qoresign";
 import { TxBody, AuthInfo } from "cosmjs-types/cosmos/tx/v1beta1/tx.js";
@@ -345,3 +346,18 @@ export async function swapForFees(wallet, api, progress, token, amount) {
   );
   return { hash: response.txhash, expected };
 }
+
+// ClainovaClaimsV4: the sentence a recipient's own ML-DSA-87 key signs to
+// collect, in QoreSign's message format ("qorechain-msg-v1|<chain>|" + text).
+// It must match ClainovaClaimsV4.recipientMessage byte for byte; QoreX shows the
+// sentence before signing it with signArbitrary.
+export function recipientClaimText(id, destination, deadline, contract, evmChainId = 9800) {
+  return (
+    "Clainova: collect payment " + id.toLowerCase() +
+    " into " + destination.toLowerCase() +
+    " before " + String(deadline) +
+    " (contract " + contract.toLowerCase() + ", chain " + String(evmChainId) + ")"
+  );
+}
+export const recipientClaimBytes = (id, destination, deadline, contract, evmChainId = 9800) =>
+  messagePqSignBytes(chainId, recipientClaimText(id, destination, deadline, contract, evmChainId));
