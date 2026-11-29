@@ -1,0 +1,129 @@
+{
+  "network": "qorechain-diana",
+  "chainId": 9800,
+  "contract": "ClainovaClaimsV4",
+  "version": "v4 · a claim needs the link secret, the recipient's own ML-DSA-87 signature (pqcVerify against pqcKeyStatus) and k of n verifier attestations; fundMany; refunds by anyone after expiry with a capped tip; the V3 guardian",
+  "address": "0x014f92c539d57D36d7F3676a93354EB5670B934B",
+  "source": "contracts/ClainovaClaimsV4.sol",
+  "deployer": "0x2F3AF6B4BAccf904Ea23F2600f8f1E10b221F6Ec",
+  "token": "0x97143B771D34ddb9130b807b135Ae675A5a963CA",
+  "threshold": 1,
+  "verifierKeys": [
+    "0xa51ec3ee5d81484c7840618d2057a5cfd9b2bb4a6ac47e759bbedfafb83168c2"
+  ],
+  "guardianKeyKeccak256": "0x31cb51acc97ec9f72c60cb9374a863126b198744e8a08ab768b780f57751c663",
+  "runtimeCodeKeccak256": "0x93e8fcd7a6274774f6d012b9d39b02ef27f8cc264fdc7c6dd28fa4808a77f6c5",
+  "runtimeCheck": "node scripts/verify-deployment.mjs 0x014f92c539d57D36d7F3676a93354EB5670B934B V4: identical to the solc 0.8.28 build of the source except the two immutable slots holding the token address.",
+  "window": {
+    "hash": "2211A977CF370DB35E3F1A7FDC21408AE794E83E7CE87004CC644B8628E9D1A4",
+    "height": 10989380,
+    "time": "2026-11-29T20:44:36Z",
+    "code": 0,
+    "gasUsed": 187311,
+    "gasWanted": 400000,
+    "messages": [
+      "MsgOpenEVMWindow"
+    ]
+  },
+  "deployment": {
+    "hash": "0x6ef656406c2baba8f41598a0cc08f264424249b43d4dd3860db4c8067dac8f65",
+    "block": 10989382,
+    "timestamp": "2026-11-29T20:44:38.000Z",
+    "gasLimit": 7000000,
+    "gasUsed": 6385847,
+    "feeTestQor": "0.7184077875",
+    "note": "Diana's RPC refuses gas estimates above 5,000,000, so the limit was set by hand from a local measurement (6,386,087)."
+  },
+  "guardianCheck": {
+    "note": "Freeze, then rotation to the same single verifier key, both signed by the guardian's ML-DSA-87 key and checked by pqcVerify on Diana.",
+    "freeze": {
+      "hash": "37EEF1F50480D997CD25CDCE3D296434AC364896DF6DB15CE78D76A75FA1B728",
+      "height": 10989426,
+      "time": "2026-11-29T20:45:43Z",
+      "code": 0,
+      "gasUsed": 831025,
+      "gasWanted": 6000000,
+      "messages": [
+        "MsgCrossVMCall"
+      ]
+    },
+    "rotateToSameKey": {
+      "hash": "0E356B213054833596BBA483E8C07EF03D5B5ED6D6106DF1AC87A4D91AACBBF6",
+      "height": 10989431,
+      "time": "2026-11-29T20:45:50Z",
+      "code": 0,
+      "gasUsed": 1827732,
+      "gasWanted": 6000000,
+      "messages": [
+        "MsgCrossVMCall"
+      ]
+    },
+    "guardianNonceAfter": 2,
+    "frozenAfter": false
+  },
+  "claimGas": {
+    "note": "One cross-VM claim with a generous limit, to measure: two pqcVerify calls, the key status and the payout.",
+    "hash": "FFBF8FE521D93045907462BBDC7D49FF32872D7EEC126CEC761538278FA001AB",
+    "height": 10989839,
+    "time": "2026-11-29T20:55:45Z",
+    "code": 0,
+    "gasUsed": 1245922,
+    "gasWanted": 3000000,
+    "messages": [
+      "MsgCrossVMCall"
+    ]
+  },
+  "poolFundedWithFundMany": {
+    "hash": "1BC7C08FFCC6D410F1FBE592A828F094E2ABC3EE2D6AD775132CD758F74D2E1B",
+    "height": 10989484,
+    "time": "2026-11-29T20:47:07Z",
+    "code": 0,
+    "gasUsed": 1066430,
+    "gasWanted": 1650000,
+    "messages": [
+      "MsgConvertCoin",
+      "MsgCrossVMCall",
+      "MsgCrossVMCall"
+    ]
+  },
+  "judgePath": {
+    "note": "The public /try send-then-collect path against V4 through a local server, real transactions on Diana. The recipient is a brand-new wallet.",
+    "funding": {
+      "hash": "9C0A73DD11923FB9A846DCA3FA5FFB4DE8F2BAD40F089986D50E705D01C0C61F",
+      "height": 10989932,
+      "time": "2026-11-29T20:58:01Z",
+      "code": 0,
+      "gasUsed": 694211,
+      "gasWanted": 900000,
+      "messages": [
+        "MsgRegisterKEMKey",
+        "MsgCrossVMCall",
+        "MsgCrossVMCall"
+      ]
+    },
+    "collection": {
+      "hash": "7A2823DC4133CB469E459565801EFBA2537F4FAC82DDAB6BD77195FBB6F10946",
+      "height": 10989959,
+      "time": "2026-11-29T20:58:40Z",
+      "code": 0,
+      "gasUsed": 1365190,
+      "gasWanted": 1500000,
+      "messages": [
+        "MsgRegisterKEMKey",
+        "MsgCrossVMCall"
+      ]
+    },
+    "spend": {
+      "hash": "08710B6C31D71674BF71422595A9325FC734672E3C5824FE72645D2F22D972FA",
+      "height": 10989973,
+      "time": "2026-11-29T20:59:00Z",
+      "code": 0,
+      "gasUsed": 299924,
+      "gasWanted": 400000,
+      "messages": [
+        "MsgCrossVMCall"
+      ]
+    },
+    "recipient": "0x53E5AdBfaafCe7701035AAdFbe39D9068cC6dC69"
+  }
+}
