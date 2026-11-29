@@ -112,11 +112,23 @@ const tokenAbi = new Interface([
   "function approve(address,uint256)",
   "function transfer(address,uint256)",
 ]);
+// V3 and V4 calls: V4's fund adds the link-secret commitment, and its claim the
+// secret, the verifier attestations and the recipient's own signature.
 const escrowAbi = new Interface([
   "function fund(bytes32,uint128,uint64)",
+  "function fund(bytes32,uint128,uint64,bytes32)",
   "function claim(bytes32,uint64,bytes)",
+  "function claim(bytes32,uint64,bytes32,bytes[],bytes)",
   "function refund(bytes32)",
 ]);
+const selector = (abi, signature) => abi.getFunction(signature).selector;
+const CLAIM_OR_FUND = [
+  selector(escrowAbi, "fund(bytes32,uint128,uint64)"),
+  selector(escrowAbi, "fund(bytes32,uint128,uint64,bytes32)"),
+  selector(escrowAbi, "claim(bytes32,uint64,bytes)"),
+  selector(escrowAbi, "claim(bytes32,uint64,bytes32,bytes[],bytes)"),
+  selector(tokenAbi, "approve(address,uint256)"),
+];
 export function decodeCrossVm(bytes) {
   const reader = new BinaryReader(bytes),
     msg = { funds: 0, async: false };
@@ -169,9 +181,7 @@ export function allowedCalls(messages, contracts = {}) {
       const d = decodeCrossVm(m.value);
       return "0x" + Buffer.from(d.payload).toString("hex").slice(0, 8);
     });
-    const claimOrFund = parsed.every((sel) =>
-      ["0x" + escrowAbi.getFunction("claim").selector.slice(2), "0x" + escrowAbi.getFunction("fund").selector.slice(2), "0x" + tokenAbi.getFunction("approve").selector.slice(2)].includes(sel),
-    ) && !parsed.includes("0x" + tokenAbi.getFunction("transfer").selector.slice(2));
+    const claimOrFund = parsed.every((sel) => CLAIM_OR_FUND.includes(sel));
     return first.sender === kem.sender && claimOrFund;
   }
   const { escrow, token } = contracts;
