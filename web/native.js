@@ -307,7 +307,8 @@ export async function callEvm(wallet, api, progress, calls, kind, conversion, be
           ...calls.map(({ to, data }) => crossVmMsg(keys.account, to, data)),
         ],
         // Registering the encryption key in the same transaction used about 75k.
-        crossVmGas[kind] + (before.length ? 150000n : 0n),
+        // kind names a fixed limit, or is a computed one (a bulk payout grows per payment).
+        (typeof kind === "bigint" ? kind : crossVmGas[kind]) + (before.length ? 150000n : 0n),
       ),
     "post-quantum transaction",
   );
