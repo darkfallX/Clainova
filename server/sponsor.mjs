@@ -6,6 +6,7 @@ import { convertFusd, crossVmGas, crossVmMsg, nativeKeys, qorAddress, signedCall
 const calls = new Interface([
   "function approve(address,uint256)",
   "function fund(bytes32,uint128,uint64)",
+  "function fundMany((bytes32 salt,uint128 amount,uint64 expiry,bytes32 secretCommit)[])",
 ]);
 import { broadcast, chainRead } from "./native.mjs";
 import { FEST, now, requireThat } from "./common.mjs";
@@ -209,7 +210,10 @@ export function createSponsor({
     const messages = [
       convertFusd(keys.account, wallet.address, FEST, total),
       crossVmMsg(keys.account, FEST, calls.encodeFunctionData("approve", [escrow, total])),
-      ...rows.map((r) => crossVmMsg(keys.account, escrow, calls.encodeFunctionData("fund", [r.salt, r.amount, r.expiry]))),
+      // V4 payments carry a link-secret commitment and go in one fundMany call.
+      ...(rows[0].secretCommit
+        ? [crossVmMsg(keys.account, escrow, calls.encodeFunctionData("fundMany", [rows.map((r) => [r.salt, r.amount, r.expiry, r.secretCommit])]))]
+        : rows.map((r) => crossVmMsg(keys.account, escrow, calls.encodeFunctionData("fund", [r.salt, r.amount, r.expiry])))),
     ];
     const gas = crossVmGas.fund + 300000n * BigInt(rows.length);
     const raw = encodeBase64(signedCalls(keys, await account(), messages, gas).txBytes);
