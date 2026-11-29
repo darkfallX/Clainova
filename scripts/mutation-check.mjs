@@ -43,7 +43,7 @@ const files = [
       ["v4: the link secret not checked", 'require(keccak256(abi.encodePacked(secret)) == payment.secretCommit, "Wrong link secret");', ""],
       ["v4: a zero secret commitment accepted", "d.secretCommit != bytes32(0)", "true"],
       ["v4: the recipient's signature not checked", "PQ.pqcVerify(key, signature, recipientMessage(id, msg.sender, deadline))", "true"],
-      ["v4: the recipient message ignores the wallet", "abi.encode(RECIPIENT, block.chainid, address(this), id, destination, deadline)", "abi.encode(RECIPIENT, block.chainid, address(this), id, address(0), deadline)"],
+      ["v4: the recipient message ignores the wallet", "_hex(abi.encodePacked(destination))", "_hex(abi.encodePacked(address(0)))"],
       ["v4: one attestation is enough", "return valid >= threshold;", "return valid >= 1;"],
       ["v4: the attestation count not checked", "if (attestations.length != n) return false;", ""],
       ["v4: duplicate verifier keys allowed", 'for (uint256 j = 0; j < i; j++) require(keccak256(keys[i]) != keccak256(keys[j]), "Invalid verifiers");', ""],
