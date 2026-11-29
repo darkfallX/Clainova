@@ -1176,13 +1176,46 @@ function tryDemo() {
         ? action("take", cfg.demoSend ? "Only collect" : "Take a test payment", !cfg.demoSend)
         : "") +
       '<a class="secondary" href="/try/steal">Try to steal a wallet</a>' +
-      "</div></div>",
+      '</div><p class="formnote"><a href="/pilot">See real people’s payments</a></p></div>',
     "try",
   );
   click("#take", async () => {
     const { link } = await api("/api/try", {});
     location.href = "/c/" + link;
   });
+}
+// Real people, real texts: the outside test, read from the record that
+// scripts/pilot-report.mjs rebuilt from Diana. No phone numbers.
+async function pilot() {
+  const p = await api("/api/pilot");
+  const s = p.summary;
+  const when = (t) => new Date(t).toUTCString().slice(5, 22) + " UTC";
+  const took = (sec) => (sec < 3600 ? Math.round(sec / 60) + " min" : (sec / 3600).toFixed(1) + " h");
+  const anchor = (href, text) => '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + esc(text) + "</a>";
+  main(
+    title(
+      "Real people, real texts.",
+      "On 28 November 2026 the builder sent test payments to friends’ phones as ordinary SMS. This is what Diana recorded.",
+    ) +
+      summary([
+        ["Invitations sent by SMS", String(s.funded)],
+        ["Collected, into brand-new wallets", s.collected + " of " + s.funded],
+        ["Not collected", s.notCollected + ", still locked until the sender can take them back"],
+      ]) +
+      '<section class="step"><h3>Every payment</h3><ol class="notes">' +
+      [...p.payments]
+        .sort((a, b) => Number(!!b.collected) - Number(!!a.collected))
+        .map(
+          (x) =>
+            "<li><strong>" + esc(x.reference) + " · " + (x.collected ? "Collected in " + took(x.secondsFundedToCollected) : "Not collected") + "</strong><span>Sent " +
+            esc(when(x.funded.time)) + " · " + anchor("https://explore.qore.network/tx/" + x.funded.hash, "funding") +
+            (x.collected ? " · collected " + esc(when(x.collected.time)) + " · " + anchor("https://explore.qore.network/tx/" + x.collected.hash, "collection") : " · back to the sender from " + esc(x.expires.slice(0, 10))) +
+            "</span></li>",
+        )
+        .join("") +
+      '</ol><p class="formnote">Switch the explorer to Testnet to open the links. Rebuilt from Diana alone by scripts/pilot-report.mjs; rerun it with --check.</p></section>',
+    "try",
+  );
 }
 // Public bait wallets: their classical keys are published, and the page shows
 // Diana refusing every transaction made with that key alone.
@@ -1325,6 +1358,7 @@ async function start() {
   if ((link || currentPath.startsWith("/try")) && !local) el(".bar nav").hidden = true;
   if (currentPath === "/try") return tryDemo();
   if (currentPath === "/try/steal") return steal();
+  if (currentPath === "/pilot") return pilot();
   if (link) return collect();
   if (currentPath === "/ledger") return ledger();
   if (currentPath === "/privacy" || currentPath === "/terms") return legal();
