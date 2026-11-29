@@ -21,6 +21,8 @@ export function createProbes({ escrow, signer, waiting, keyedWallet, version = 3
       await call();
       return { refused: false, reason: "Accepted" };
     } catch (err) {
+      // Only the contract refusing counts as an answer; anything else is a fault here.
+      if (err.code !== "CALL_EXCEPTION") throw err;
       const reason = err.reason || err.revert?.args?.[0] || err.shortMessage || "Reverted";
       return { refused: true, reason: String(reason).replace(/^execution reverted:?\s*/i, "") };
     }
@@ -40,17 +42,21 @@ export function createProbes({ escrow, signer, waiting, keyedWallet, version = 3
     const mine = sign(await escrow.recipientMessage(id, from, deadline));
     return escrow.claim.staticCall(id, deadline, secret ?? secretFor(id), [attestationSig], mine, { from });
   }
-  function payment() {
-    const id = waiting();
-    requireThat(id, "No demo payment is waiting right now. Try again in a minute.", 409);
-    return id;
+  // The first waiting payment Diana still holds as funded (state 1).
+  async function payment() {
+    const ids = [].concat(waiting() || []);
+    for (const id of ids) {
+      const p = await escrow.payments?.(id).catch(() => null);
+      if (!p || Number(p[2]) === 1) return id;
+    }
+    requireThat(false, "No demo payment is waiting right now. Try again in a minute.", 409);
   }
   const kinds = {
     // A wallet with a proven ML-DSA-87 key presents a real attestation with
     // one bit changed. The same call with the untouched signature passes, so
     // the bit is the only reason for the refusal.
     async bitflip() {
-      const id = payment();
+      const id = await payment();
       const { deadline, signature } = await attestation(id, keyedWallet);
       const refused = await answer(() => claim(id, keyedWallet, deadline, flip(signature)));
       const control = await answer(() => claim(id, keyedWallet, deadline, signature));
@@ -59,7 +65,7 @@ export function createProbes({ escrow, signer, waiting, keyedWallet, version = 3
     // A perfectly valid attestation for an ordinary account with no
     // post-quantum key. pqcKeyStatus refuses it before the signature matters.
     async classical() {
-      const id = payment();
+      const id = await payment();
       const account = Wallet.createRandom().address;
       const { deadline, signature } = await attestation(id, account);
       return answer(() => claim(id, account, deadline, signature));
@@ -76,7 +82,7 @@ export function createProbes({ escrow, signer, waiting, keyedWallet, version = 3
     ...(v4
       ? {
           async secret() {
-            const id = payment();
+            const id = await payment();
             const { deadline, signature } = await attestation(id, keyedWallet);
             const wrong = hexlify(Wallet.createRandom().privateKey);
             const refused = await answer(() => claim(id, keyedWallet, deadline, signature, { secret: wrong }));
