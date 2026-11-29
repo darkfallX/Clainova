@@ -50,6 +50,7 @@ export async function liveAdapters(env, signer, store, sms) {
         mnemonic: env.SPONSOR_MNEMONIC,
         store,
         balance: (wallet) => rpc.getBalance(wallet),
+        escrow: env.ESCROW_ADDRESS,
       })
     : null;
   return {
@@ -60,6 +61,8 @@ export async function liveAdapters(env, signer, store, sms) {
     recover: (row, kind) => findEvidence(rpc, escrow, row, kind),
     sponsored: Boolean(sponsor),
     sponsor: (id, dest) => sponsor.pay(id, dest),
+    sponsorAddress: sponsor?.address,
+    fundDemo: sponsor ? (rows) => sponsor.fundDemo(rows) : null,
     send: sms.send,
     accepted: sms.accepted,
     // Operational state only: no phone data, keys or invitation details.
