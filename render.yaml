@@ -10,6 +10,13 @@ services:
     region: frankfurt
     branch: main
     autoDeploy: true
+    # Pushes that only change docs, evidence or tests don't restart the site.
+    buildFilter:
+      ignoredPaths:
+        - "**/*.md"
+        - docs/**
+        - submission/**
+        - tests/**
     healthCheckPath: /api/health
     envVars:
       - key: MODE
