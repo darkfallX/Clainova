@@ -1756,3 +1756,23 @@ dialog[open]::backdrop {
   margin-top: 4px;
   font-weight: 600;
 }
+/* A button that reads as a link, for secondary actions inside a sentence. */
+.linkish {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--blue);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+#bulk {
+  width: 100%;
+  min-height: 150px;
+  padding: 12px 14px;
+  border: 1px solid var(--field);
+  border-radius: var(--radius);
+  font: 500 15px/1.5 ui-monospace, "Cascadia Mono", Menlo, monospace;
+  resize: vertical;
+}
