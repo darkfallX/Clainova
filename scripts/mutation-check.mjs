@@ -1,7 +1,7 @@
 // Mutation check: breaks one rule of the escrow at a time, runs the contract
 // tests, and expects them to fail. Shows the tests would catch a real bug.
 //   node scripts/mutation-check.mjs
-// It edits contracts/ClainovaClaims.sol (v2, deployed) and ClainovaClaimsV3.sol
+// It edits contracts/ClainovaClaims.sol (v2), ClainovaClaimsV3.sol and V4
 // in place for each run, always restores the original bytes, and then confirms
 // each file is unchanged.
 import fs from "node:fs";
@@ -33,11 +33,32 @@ const files = [
       ["v3: the guardian may be the verifier", " && keccak256(key) != keccak256(guardian)", ""],
     ],
   ],
+  [
+    "contracts/ClainovaClaimsV4.sol",
+    [
+      ...shared,
+      ["v4: a stale guardian nonce accepted", 'require(nonce == guardianNonce, "Stale nonce");', ""],
+      ["v4: the guardian nonce never advances", "guardianNonce = nonce + 1;", ""],
+      ["v4: a freeze does not stop claims", 'require(!frozen, "Claims frozen");', ""],
+      ["v4: the link secret not checked", 'require(keccak256(abi.encodePacked(secret)) == payment.secretCommit, "Wrong link secret");', ""],
+      ["v4: a zero secret commitment accepted", "d.secretCommit != bytes32(0)", "true"],
+      ["v4: the recipient's signature not checked", "PQ.pqcVerify(key, signature, recipientMessage(id, msg.sender, deadline))", "true"],
+      ["v4: the recipient message ignores the wallet", "abi.encode(RECIPIENT, block.chainid, address(this), id, destination, deadline)", "abi.encode(RECIPIENT, block.chainid, address(this), id, address(0), deadline)"],
+      ["v4: one attestation is enough", "return valid >= threshold;", "return valid >= 1;"],
+      ["v4: the attestation count not checked", "if (attestations.length != n) return false;", ""],
+      ["v4: duplicate verifier keys allowed", 'for (uint256 j = 0; j < i; j++) require(keccak256(keys[i]) != keccak256(keys[j]), "Invalid verifiers");', ""],
+      ["v4: a batch takes less than its total", "total += deposits[i].amount;", ""],
+      ["v4: the refund tip is not capped", "if (tip > REFUND_TIP_CAP) tip = REFUND_TIP_CAP;", ""],
+      ["v4: the sender tips itself", "if (msg.sender != payment.sender) {", "if (true) {"],
+    ],
+  ],
 ];
 const npx = process.platform === "win32" ? "npx.cmd" : "npx";
 let caught = 0,
   total = 0;
-for (const [file, mutants] of files) {
+// node scripts/mutation-check.mjs V4 checks one contract only.
+const only = process.argv[2];
+for (const [file, mutants] of files.filter(([f]) => !only || f.endsWith(only + ".sol"))) {
   const original = fs.readFileSync(file);
   const source = original.toString("utf8");
   try {
