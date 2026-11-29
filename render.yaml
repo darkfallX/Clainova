@@ -11,11 +11,15 @@ services:
     branch: main
     autoDeploy: true
     # Pushes that only change docs, evidence or tests don't restart the site.
+    # submission/pilot.json is served by /pilot, so it still deploys.
     buildFilter:
       ignoredPaths:
         - "**/*.md"
         - docs/**
-        - submission/**
+        - submission/*.png
+        - submission/diana-*.json
+        - submission/live-check*.json
+        - submission/qorex-collect.json
         - tests/**
     healthCheckPath: /api/health
     envVars:
