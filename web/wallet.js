@@ -7,8 +7,10 @@ import {
   VoidSigner,
   getAddress,
   getBytes,
+  hexlify,
   parseUnits,
 } from "ethers";
+import { pqSign } from "@qorechain/qoresign";
 import { keystore } from "./keystore.js";
 import {
   buildRegisterKemKeyMessage,
@@ -30,6 +32,9 @@ import {
   callEvm,
   prepareKey,
   swapForFees,
+  nativeKeys,
+  recipientClaimBytes,
+  recipientClaimText,
 } from "./native.js";
 const erc20 = [
   "function approve(address,uint256) returns(bool)",
@@ -47,7 +52,13 @@ const rpc = "https://evm-testnet.qore.host";
 // on QoreChain's encryption-key registry.
 const NOTE = { chainId: "qorechain-diana", purpose: "clainova-note-v1" };
 const tokenCalls = new Interface(erc20),
-  escrowCalls = new Interface(escrow);
+  escrowCalls = new Interface(escrow),
+  // ClainovaClaimsV4: fund carries the link-secret commitment; claim carries the
+  // secret, the verifier attestations and the wallet's own ML-DSA-87 signature.
+  escrowV4 = new Interface([
+    "function fund(bytes32,uint128,uint64,bytes32)",
+    "function claim(bytes32,uint64,bytes32,bytes[],bytes)",
+  ]);
 // The demo sender keeps its wallet in its own slot, so the same browser can also
 // be the recipient with a different wallet.
 export function walletTools(cfg, api, progress, slot = "") {
@@ -182,6 +193,30 @@ export function walletTools(cfg, api, progress, slot = "") {
     ];
   }
   // Every escrow and token call from a Clainova wallet: one hybrid transaction.
+  const v4 = (cfg.version || 3) >= 4;
+  const fundData = (row) =>
+    v4
+      ? escrowV4.encodeFunctionData("fund", [row.salt, row.amount, row.expiry, row.secretCommit])
+      : escrowCalls.encodeFunctionData("fund", [row.salt, row.amount, row.expiry]);
+  // V4: the wallet's own ML-DSA-87 signature over a readable sentence in
+  // QoreSign's message format. QoreX shows the sentence before signing.
+  async function recipientSignature(row, deadline) {
+    if (!external)
+      return hexlify(pqSign(nativeKeys(wallet).pqKey.secretKey, recipientClaimBytes(row.id, wallet.address, deadline, cfg.contract)));
+    const q = window.qorex?.native;
+    if (!q?.signArbitrary) throw Error("This QoreX version cannot sign the collection message. Create a Clainova wallet instead.");
+    await q.enable?.("qorechain-diana");
+    const { bech32Address } = await q.getKey("qorechain-diana");
+    if (bech32Address !== qorAddress(wallet.address))
+      throw Error("Choose the same Ethereum-style account in QoreX, then connect again.");
+    const signed = await q.signArbitrary("qorechain-diana", bech32Address, recipientClaimText(row.id, wallet.address, deadline, cfg.contract));
+    if (!signed?.pq?.signature) throw Error("QoreX returned no ML-DSA-87 signature.");
+    return hexlify(decodeBase64(signed.pq.signature));
+  }
+  const claimData = async (row, a) =>
+    v4
+      ? escrowV4.encodeFunctionData("claim", [row.id, a.deadline, a.secret, [a.signature], await recipientSignature(row, a.deadline)])
+      : escrowCalls.encodeFunctionData("claim", [row.id, a.deadline, a.signature]);
   async function call(calls, kind, conversion, withKem = false) {
     const before = withKem ? await kemRegistration() : [];
     return callEvm(wallet, api, progress, calls, kind, conversion, before);
@@ -245,11 +280,7 @@ export function walletTools(cfg, api, progress, slot = "") {
               : []),
             {
               to: cfg.contract,
-              data: escrowCalls.encodeFunctionData("fund", [
-                row.salt,
-                row.amount,
-                row.expiry,
-              ]),
+              data: fundData(row),
             },
           ],
           "fund",
@@ -263,7 +294,7 @@ export function walletTools(cfg, api, progress, slot = "") {
         await viaQorex(cfg.token, tokenCalls.encodeFunctionData("approve", [cfg.contract, row.amount]), "transfer");
       }
       progress("Funding escrow…");
-      return viaQorex(cfg.contract, escrowCalls.encodeFunctionData("fund", [row.salt, row.amount, row.expiry]), "fund");
+      return viaQorex(cfg.contract, fundData(row), "fund");
     },
     async prepare() {
       if (local || external) return;
@@ -276,11 +307,7 @@ export function walletTools(cfg, api, progress, slot = "") {
           [
             {
               to: cfg.contract,
-              data: escrowCalls.encodeFunctionData("claim", [
-                row.id,
-                a.deadline,
-                a.signature,
-              ]),
+              data: await claimData(row, a),
             },
           ],
           "claim",
@@ -290,7 +317,7 @@ export function walletTools(cfg, api, progress, slot = "") {
       }
       return viaQorex(
         cfg.contract,
-        escrowCalls.encodeFunctionData("claim", [row.id, a.deadline, a.signature]),
+        await claimData(row, a),
         "claim",
       );
     },
