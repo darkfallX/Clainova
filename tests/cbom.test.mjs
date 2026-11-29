@@ -36,8 +36,10 @@ test("every contract finding still matches the source", () => {
 
 test("the live contract's signature checks are all post-quantum", () => {
   const mldsa = cbom.components.find((c) => c.name === "ML-DSA-87");
-  const v3 = mldsa.evidence.occurrences.filter((o) => o.location === "ClainovaClaimsV3.sol").map((o) => o.symbol);
-  assert.ok(v3.includes("pqcVerify") && v3.includes("pqcKeyStatus"));
+  for (const file of ["ClainovaClaimsV3.sol", "ClainovaClaimsV4.sol"]) {
+    const found = mldsa.evidence.occurrences.filter((o) => o.location === file).map((o) => o.symbol);
+    assert.ok(found.includes("pqcVerify") && found.includes("pqcKeyStatus"), file);
+  }
   for (const file of fs.readdirSync("contracts").filter((f) => f.endsWith(".sol")))
     assert.ok(!/ecrecover/.test(fs.readFileSync("contracts/" + file, "utf8")), file + " uses ecrecover");
 });
