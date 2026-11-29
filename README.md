@@ -17,6 +17,7 @@
 | Organiser for the outside test | `qor1m5nxqeu36kud3d6gg8g3spxjrstzyhqw2xuw22` |
 | Try-to-steal wallets | `qor12wv3gfdeuaw27w4gvfg6h09qqa2edrgyqksv4t`, `qor1nddwhs8gk4es7apnc0utj9gzx50awlq285j9w6`, `qor1pw4ygw4pqf66ur9lls706dejdvgur7j52026tg` |
 | What we found and reported to QoreChain | [docs/qorechain-feedback.md](docs/qorechain-feedback.md) |
+| Cryptography inventory | [docs/cbom.json](docs/cbom.json), a CycloneDX 1.6 CBOM made by QoreChain's QoreScan (`node scripts/cbom.mjs`); `tests/cbom.test.mjs` fails if a contract changes without it |
 
 ## How it works
 
@@ -247,6 +248,8 @@ Original application code is MIT licensed ([LICENSE](LICENSE)). The app was buil
 | `@qorechain/qoreseal` (QoreSeal) | Apache-2.0 | ML-KEM-1024 sealed notes and the encryption-key registration |
 | `@qorechain/qorex-types` | Apache-2.0 | Finding and talking to the QoreX extension |
 | `@qorechain/qorex-wallet-mock` | Apache-2.0 | QoreX stand-in for tests |
+| `@qorechain/sdk` (QoreChain SDK) | Apache-2.0 | Reads and searches transactions in the evidence scripts |
+| `@qorechain/qorescan` (QoreScan) | Apache-2.0 | Makes the cryptography inventory |
 | `cosmjs-types` | Apache-2.0 | Encodes native QoreChain transactions |
 | `ethers` | MIT | EVM calls, wallet signatures and encrypted backups |
 | `libphonenumber-js` | MIT | Checks mobile numbers from every country |
