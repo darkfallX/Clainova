@@ -6,6 +6,7 @@ import {
   getBytes,
   hexlify,
   formatEther,
+  id,
 } from "ethers";
 import { mldsa87 } from "@qorechain/pqc";
 import { FEST, requireThat } from "./common.mjs";
@@ -38,11 +39,12 @@ export async function liveAdapters(env, signer, store, sms) {
     (await rpc.getNetwork()).chainId === 9800n,
     "Set the Diana testnet RPC.",
   );
-  const { abi } = JSON.parse(fs.readFileSync("dist/contract.json"));
+  const version = await escrowVersion(rpc, env.ESCROW_ADDRESS);
+  const { abi } = JSON.parse(fs.readFileSync(version >= 4 ? "dist/contract-v4.json" : "dist/contract.json"));
   const escrow = new Contract(env.ESCROW_ADDRESS, abi, rpc);
   requireThat(
     (await escrow.token()).toLowerCase() === FEST.toLowerCase() &&
-      (await escrow.verifierKey()) === signer.publicKey,
+      (version >= 4 ? await escrow.verifierKey(0) : await escrow.verifierKey()) === signer.publicKey,
     "Escrow asset or verifier key mismatch.",
   );
   const sponsor = env.SPONSOR_MNEMONIC
@@ -56,6 +58,7 @@ export async function liveAdapters(env, signer, store, sms) {
   return {
     rpc,
     escrow,
+    version,
     observeWallet,
     evidence: (row, kind, hash) => readEvidence(rpc, escrow, row, kind, hash),
     recover: (row, kind) => findEvidence(rpc, escrow, row, kind),
@@ -88,4 +91,15 @@ export async function liveAdapters(env, signer, store, sms) {
       };
     },
   };
+}
+
+// V4 has threshold(); earlier versions don't. Read from the contract itself, so
+// the app follows whatever ESCROW_ADDRESS points at.
+export async function escrowVersion(rpc, address) {
+  try {
+    const out = await rpc.call({ to: address, data: id("threshold()").slice(0, 10) });
+    return out && out.length === 66 ? 4 : 3;
+  } catch {
+    return 3;
+  }
 }
