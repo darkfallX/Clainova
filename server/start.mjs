@@ -71,7 +71,7 @@ const probes =
     ? createProbes({
         escrow: live.escrow,
         signer,
-        waiting: () => app.poolIds()[0],
+        waiting: () => app.poolIds(),
         // On V4 the attacker must also sign the claim with a registered key, so
         // the sponsor (whose key the server holds) plays that wallet.
         ...(app.version >= 4 && live.sponsorSign
