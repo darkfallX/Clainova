@@ -51,3 +51,13 @@ Claude Code's notes on its own change. This is not an independent review.
 | Low | `server/native.mjs` relay | The relay now also forwards cross-VM calls, but only to this deployment's escrow and token, and only `claim`, `refund`, `fund`, `approve` (for the escrow, and only before `fund`) and `transfer`. Queued calls, attached funds, other contracts and other functions are refused before Diana. Each transaction is still signed by its own account. |
 | Low | Receipts | Diana records no EVM log for a cross-VM call. A receipt is now checked from the signed payload, the `crossvm_response` event and the escrow's state, so a funding transaction can't pass as a collection and a receipt can't be moved to another payment. Unreported receipts are found through the native transaction index. |
 | Info | QoreX accounts | QoreX signs its own EVM transactions and refuses window requests from dApps, so a QoreX account keeps the window path. |
+
+## Planned for V4: a secret in the link
+
+**The gap it closes.** In V3 the contract pays whoever the verifier's ML-DSA-87 key attests. Anyone who steals that key (the `VERIFIER_SEED` on the server) can attest their own wallet for every open payment and drain them before the guardian freezes claims.
+
+**The change.** When funding, the organiser's browser would make a random 32-byte secret and pass `keccak256(secret)` into `fund`. The secret travels only in the `#fragment` of the invitation link, which browsers never send to a server in a request. `claim` would require the secret, check it against the stored commitment, and still require the verifier's attestation and the wallet's possession-proven key. A stolen verifier key alone would then move nothing, and neither would a link alone.
+
+**The honest limit.** The server writes the text message, so a server that is fully taken over sees the link and its secret as well as the verifier key. The secret protects against a leaked verifier key, a leaked backup or a rogue verifier, not against a hacked server. Sending the text from the organiser's own device without the server would close that too.
+
+**Why it is not in V3.** It changes the contract that holds the money, which means new tests, a new QCAI audit stage, a new deployment and moving the live app, a few days before the deadline. V3's guardian already lets an offline ML-DSA-87 key freeze claims and replace a leaked verifier key. The change is small and written down here so it can follow the festival.
