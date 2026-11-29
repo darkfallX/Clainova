@@ -1,5 +1,5 @@
 import { randomInt, randomUUID, timingSafeEqual } from "node:crypto";
-import { getBytes, verifyMessage, Wallet } from "ethers";
+import { getBytes, keccak256, verifyMessage, Wallet } from "ethers";
 import {
   FEST,
   now,
@@ -39,7 +39,14 @@ export function invitationText(row, organiser) {
 export function service({ store, authority, live, config, clock = now }) {
   const local = !live,
     chain = local ? 31337 : 9800,
-    contract = config.contract || LOCAL_CONTRACT;
+    contract = config.contract || LOCAL_CONTRACT,
+    // ClainovaClaimsV4 needs a link secret; the version comes from the contract.
+    version = live?.version || 3;
+  // The link secret of a V4 payment, derived from the server's data key so it
+  // survives restarts. The escrow stores only keccak256 of it; the secret travels
+  // in the invitation link's #fragment, which browsers never send to a server.
+  const secretFor = (id) => "0x" + store.sign("link-secret:" + id);
+  const fragment = (id) => (version >= 4 ? "#k=" + secretFor(id).slice(2) : "");
   const locks = new Set();
   async function locked(key, fn) {
     requireThat(
@@ -176,7 +183,11 @@ export function service({ store, authority, live, config, clock = now }) {
         : "•••• " + row.last4,
       demo: row.demo,
       ...(owner
-        ? { salt: row.salt, link: local || row.demo ? linkFor(id) : undefined }
+        ? {
+            salt: row.salt,
+            link: local || row.demo ? linkFor(id) + fragment(id) : undefined,
+            ...(version >= 4 ? { secretCommit: keccak256(secretFor(id)) } : {}),
+          }
         : {}),
     };
   }
@@ -195,7 +206,8 @@ export function service({ store, authority, live, config, clock = now }) {
           invitationText(row, config.organiser) +
             config.origin +
             "/c/" +
-            linkFor(row.id),
+            linkFor(row.id) +
+            fragment(row.id),
         );
       return store.patch(row.id, {
         delivery: local
@@ -215,6 +227,8 @@ export function service({ store, authority, live, config, clock = now }) {
     local,
     contract,
     chain,
+    version,
+    secretFor,
     token: FEST,
     sponsored: !!live?.sponsored,
     demo: !local && !!config.demo,
@@ -385,6 +399,7 @@ export function service({ store, authority, live, config, clock = now }) {
             expiry: p.state === "draft" ? clock() + 2505600 : p.expiry,
             state: "draft",
             delivery: "code shown on the page",
+            ...(version >= 4 ? { secretCommit: keccak256(secretFor(id)) } : {}),
           };
           if (p.state === "funded" && p.expiry > clock() + 3600) {
             store.save(row);
@@ -606,9 +621,9 @@ export function service({ store, authority, live, config, clock = now }) {
         409,
       );
       const deadline = Math.min(clock() + 300, row.expiry);
-      const payload = message(chain, contract, row.id, destination, deadline);
+      const payload = message(chain, contract, row.id, destination, deadline, version);
       store.patch(row.id, { bound: destination });
-      return { payload, signature: authority.sign(payload), deadline };
+      return { payload, signature: authority.sign(payload), deadline, version };
     },
     async settle(link, body) {
       const row = await sync(fromLink(link));
