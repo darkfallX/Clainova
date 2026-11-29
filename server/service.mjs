@@ -336,7 +336,11 @@ export function service({ store, authority, live, config, clock = now }) {
     // How many pre-funded demo payments a new visitor could take now, from the
     // stored records, so the page offers "Only collect" only when one waits.
     pool() {
-      if (!this.demo) return 0;
+      return this.poolIds().length;
+    },
+    // The ids of the demo payments a new visitor could take now.
+    poolIds() {
+      if (!this.demo) return [];
       return store
         .list("organiser")
         .filter(
@@ -346,7 +350,8 @@ export function service({ store, authority, live, config, clock = now }) {
             row.expiry > clock() + 3600 &&
             !row.bound &&
             clock() - (row.taken || 0) > 7200,
-        ).length;
+        )
+        .map((row) => row.id);
     },
     // Keeps "Only collect" stocked across restarts. Demo payments funded by the
     // sponsor use numbered slots whose salt comes from the server's own key, so
