@@ -146,7 +146,8 @@ export function walletTools(cfg, api, progress, slot = "") {
   // claim used 441,833 to 446,441, fund 92,093 to 104,393, a transfer 51,577
   // and a refund 45,194. Diana's estimate for a claim, which runs pqcVerify, is
   // about four times too high, and the account pays for the whole limit up front.
-  const EVM_GAS = { claim: 600000n, fund: 150000n, transfer: 80000n, refund: 80000n };
+  // claimV4 checks two ML-DSA-87 signatures (about 1.25M through cross-VM): room to spare.
+const EVM_GAS = { claim: 600000n, claimV4: 1300000n, fund: 150000n, transfer: 80000n, refund: 80000n };
   async function viaQorex(to, data, kind) {
     const from = wallet.address;
     const gas = EVM_GAS[kind];
@@ -310,7 +311,7 @@ export function walletTools(cfg, api, progress, slot = "") {
               data: await claimData(row, a),
             },
           ],
-          "claim",
+          v4 ? "claimV4" : "claim",
           undefined,
           true,
         );
@@ -318,7 +319,7 @@ export function walletTools(cfg, api, progress, slot = "") {
       return viaQorex(
         cfg.contract,
         await claimData(row, a),
-        "claim",
+        v4 ? "claimV4" : "claim",
       );
     },
     async refund(row) {
