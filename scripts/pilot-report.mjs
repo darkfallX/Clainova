@@ -12,8 +12,10 @@ import fs from "node:fs";
 import { Contract, Interface, JsonRpcProvider, AbiCoder, getAddress, keccak256 } from "ethers";
 import { qorAddress } from "../web/native.js";
 import { FEST } from "../server/common.mjs";
+import { PUBLIC_ENDPOINTS, RestClient, searchTxs } from "@qorechain/sdk";
 
-const REST = "https://api-testnet.qore.host";
+// Native searches go through the official QoreChain SDK.
+const rest = new RestClient(PUBLIC_ENDPOINTS.testnet.rest, { timeoutMs: 30000, retries: 2 });
 const RPC = "https://evm-testnet.qore.host";
 const OUT = process.env.OUT || "submission/pilot.json";
 const check = process.argv.includes("--check");
@@ -33,10 +35,7 @@ const escrow = new Contract(ESCROW, abi, rpc);
 async function search(query) {
   const all = [];
   for (let page = 1; page < 50; page++) {
-    const url = REST + "/cosmos/tx/v1beta1/txs?query=" + encodeURIComponent(query) + "&order_by=ORDER_BY_ASC&page=" + page + "&limit=50";
-    const res = await fetch(url);
-    if (!res.ok) throw Error("Search failed (" + res.status + "): " + query);
-    const j = await res.json();
+    const j = await searchTxs(rest, query, { page, limit: 50, orderBy: "asc" });
     all.push(...(j.tx_responses || []));
     if (all.length >= Number(j.total || 0) || !(j.tx_responses || []).length) break;
   }
