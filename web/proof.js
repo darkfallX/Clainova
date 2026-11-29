@@ -1,18 +1,24 @@
-import { Contract, Interface, JsonRpcProvider, Wallet, decodeBase64, getBytes, hexlify } from "ethers";
+import { Contract, Interface, JsonRpcProvider, Wallet, decodeBase64, getBytes, hexlify, keccak256 } from "ethers";
 import { qorAddress } from "./native.js";
 // Asks Diana's post-quantum precompiles about one collected payment, from the
 // visitor's own browser. Every call is read-only.
 const RPC = "https://evm-testnet.qore.host";
-const claimAbi = new Interface(["function claim(bytes32 id,uint64 deadline,bytes signature)"]);
+const claimV3 = new Interface(["function claim(bytes32 id,uint64 deadline,bytes signature)"]);
+const claimV4 = new Interface(["function claim(bytes32 id,uint64 deadline,bytes32 secret,bytes[] attestations,bytes recipientSignature)"]);
 export async function askDiana(cfg, api, hash) {
   const rpc = new JsonRpcProvider(RPC, 9800, { staticNetwork: true });
+  const v4 = (cfg.version || 3) >= 4,
+    claimAbi = v4 ? claimV4 : claimV3;
   try {
     const escrow = new Contract(
       cfg.contract,
       [
-        "function verifierKey() view returns(bytes)",
+        v4 ? "function verifierKey(uint256) view returns(bytes)" : "function verifierKey() view returns(bytes)",
         "function message(bytes32,address,uint64) view returns(bytes)",
-        "function payments(bytes32) view returns(address,uint64,uint8,uint128,address)",
+        "function recipientMessage(bytes32,address,uint64) view returns(bytes)",
+        v4
+          ? "function payments(bytes32) view returns(address,uint64,uint8,uint128,address,bytes32)"
+          : "function payments(bytes32) view returns(address,uint64,uint8,uint128,address)",
       ],
       rpc,
     );
@@ -40,12 +46,14 @@ export async function askDiana(cfg, api, hash) {
       const [claimId] = claimAbi.decodeFunctionData("claim", data);
       tx = { data, from: (await escrow.payments(claimId))[4] };
     }
-    const [id, deadline, signature] = claimAbi.decodeFunctionData("claim", tx.data);
+    const decoded = claimAbi.decodeFunctionData("claim", tx.data);
+    const [id, deadline] = decoded;
+    const signature = v4 ? decoded[3][0] : decoded[2];
     const stranger = Wallet.createRandom().address;
     const changed = getBytes(signature);
     changed[changed.length >> 1] ^= 1;
     const [key, mine, other] = await Promise.all([
-      escrow.verifierKey(),
+      v4 ? escrow.verifierKey(0) : escrow.verifierKey(),
       escrow.message(id, tx.from, deadline),
       escrow.message(id, stranger, deadline),
     ]);
@@ -60,9 +68,28 @@ export async function askDiana(cfg, api, hash) {
     ]);
     const proven = (k) => k[0] && k[1] === 1n && k[3];
     const answer = (value) => (value ? "Accepted" : "Refused");
+    // V4 also checks the wallet's own signature and the link secret.
+    let extra = [];
+    if (v4) {
+      const mine4 = decoded[4];
+      const bent = getBytes(mine4);
+      bent[bent.length >> 1] ^= 1;
+      const [sentence, payment] = await Promise.all([escrow.recipientMessage(id, tx.from, deadline), escrow.payments(id)]);
+      const [own, ownBent] = await Promise.all([
+        verify.pqcVerify(owner[2], mine4, sentence),
+        verify.pqcVerify(owner[2], hexlify(bent), sentence),
+      ]);
+      const secretOk = keccak256(decoded[2]) === payment[5];
+      extra = [
+        ["The recipient’s own signature", answer(own), own],
+        ["The same, one bit changed", answer(ownBent), !ownBent],
+        ["The link secret", secretOk ? "Matches the commitment" : "Does not match", secretOk],
+      ];
+    }
     return {
       block,
       rows: [
+        ...extra,
         ["The signature that released this payment", answer(valid), valid],
         ["The same signature, one bit changed", answer(tampered), !tampered],
         ["The same signature, another wallet", answer(redirected), !redirected],
