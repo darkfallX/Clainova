@@ -72,7 +72,11 @@ const probes =
         escrow: live.escrow,
         signer,
         waiting: () => app.poolIds()[0],
-        keyedWallet: JSON.parse(fs.readFileSync("server/bait-wallets.json", "utf8")).wallets[0].address,
+        // On V4 the attacker must also sign the claim with a registered key, so
+        // the sponsor (whose key the server holds) plays that wallet.
+        ...(app.version >= 4 && live.sponsorSign
+          ? { version: app.version, keyedWallet: live.sponsorAddress, sign: live.sponsorSign, secretFor: app.secretFor }
+          : { keyedWallet: JSON.parse(fs.readFileSync("server/bait-wallets.json", "utf8")).wallets[0].address }),
       })
     : null;
 bait?.start();
