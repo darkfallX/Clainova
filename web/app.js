@@ -1186,6 +1186,12 @@ function tryDemo() {
 }
 // Public bait wallets: their classical keys are published, and the page shows
 // Diana refusing every transaction made with that key alone.
+// Forged payouts the steal page asks the escrow to make, read-only.
+const PROBES = [
+  ["bitflip", "One flipped bit", "A wallet with a proven ML-DSA-87 key presents a real verifier attestation with one of its 4,627 bytes changed. pqcVerify (0x0a01) decides."],
+  ["classical", "No post-quantum key", "A perfectly valid attestation, presented by an ordinary account with only a classical key. pqcKeyStatus (0x0a02) decides."],
+  ["replay", "Replayed guardian signature", "The guardian’s real ML-DSA-87 freeze signature from 27 November, sent again. Each guardian signature works once."],
+];
 async function steal() {
   if (!cfg.demo)
     return main(title("Not available here.", "This server has no public test wallets."), "try");
@@ -1249,9 +1255,26 @@ async function steal() {
           : '<p class="helper">The first round runs a minute after the server starts.</p>') +
         '<div class="actions">' +
         action("attackNow", "Run the six attacks now", true) +
-        "</div></section>",
+        "</div></section>" +
+        '<section class="step"><h3>Attack the contract’s own checks</h3><p class="helper">Each button asks ClainovaClaimsV3 on Diana to pay out with something forged. It is a read-only call: nothing is sent and nothing can move, and you see Diana’s answer word for word.</p><ol class="notes" id="probes">' +
+        PROBES.map(
+          ([kind, label, what]) =>
+            "<li><strong>" + esc(label) + '</strong><span>' + esc(what) + '</span><span class="probe" id="probe-' + kind + '"></span>' +
+            action("run-" + kind, "Try it") +
+            "</li>",
+        ).join("") +
+        "</ol></section>",
       "steal",
     );
+    for (const [kind] of PROBES)
+      click("#run-" + kind, async () => {
+        const out = el("#probe-" + kind);
+        out.textContent = "Asking Diana…";
+        const r = await api("/api/bait/probe", { kind });
+        out.innerHTML =
+          '<span class="' + (r.refused ? "pq-ok" : "pq-bad") + '">' + (r.refused ? "Refused" : "Accepted") + "</span> · " + esc(r.reason) +
+          (r.control ? "<br>The same signature without the flipped bit: " + esc(r.control) : "");
+      });
     v.wallets.forEach((w, i) =>
       click("#copy" + i, async () => {
         await navigator.clipboard.writeText(w.privateKey);
