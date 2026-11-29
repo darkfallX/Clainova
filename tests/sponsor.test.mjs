@@ -255,3 +255,13 @@ test("the sponsor funds demo payments in one hybrid-signed transaction", async (
   await assert.rejects(sponsor.fundDemo([]), /Nothing to fund/);
 });
 
+test("for V4 the sponsor funds every demo payment in one fundMany call", async () => {
+  const { chain, start } = fixture();
+  const sponsor = await start();
+  const rows = [1, 2, 3].map((i) => ({ salt: "0x" + String(i).repeat(64), amount: 1000000, expiry: 1900000000, secretCommit: "0x" + String(i + 3).repeat(64) }));
+  await sponsor.fundDemo(rows);
+  const tx = TxRaw.decode(Buffer.from(chain.sent[0].raw, "base64"));
+  const types = TxBody.decode(tx.bodyBytes).messages.map((m) => m.typeUrl.split(".").pop());
+  assert.deepEqual(types, ["MsgConvertCoin", "MsgCrossVMCall", "MsgCrossVMCall"]);
+});
+
