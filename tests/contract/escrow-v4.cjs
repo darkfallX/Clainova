@@ -250,7 +250,9 @@ const E = require("ethers");
     assert.equal(await token.balanceOf(other.address), 20000n);
     await (await contract.connect(other).refund(large.id)).wait();
     assert.equal(await token.balanceOf(other.address), 120000n, "0.5% capped at 0.1 fUSD");
-    await (await contract.refund(own.id)).wait();
+    const ownReceipt = await (await contract.refund(own.id)).wait();
+    const ownEvent = ownReceipt.logs.map((l) => contract.interface.parseLog(l)).find((e) => e?.name === "Refunded");
+    assert.equal(ownEvent.args.tip, 0n, "the sender never tips itself");
     assert.equal(await token.balanceOf(sender.address), start + 3980000n + 99900000n + 4000000n);
     await assert.rejects(contract.refund(own.id), /Refund unavailable/);
   });
@@ -343,6 +345,33 @@ const E = require("ethers");
     const p = await proof(id, { on: esc });
     await assert.rejects(claim(p, id, secret, recipient, esc));
     assert.equal((await esc.payments(id)).state, 1n);
+  });
+
+  it("refuses a freeze or a rotation re-entered by the token during a payout", async () => {
+    const keys = [verifiers[1].publicKey];
+    for (const call of ["rotateVerifiers", "freeze"]) {
+      const probe = await deploy("ReentrantProbeFixture");
+      const esc = await deploy("ClainovaClaimsV4", [probe.target, [verifiers[0].publicKey], 1, guardian.publicKey]);
+      await (await probe.mint(sender.address, 100)).wait();
+      await (await probe.approve(esc.target, 100)).wait();
+      const secret = E.hexlify(E.randomBytes(32));
+      const salt = E.toBeHex(++seq, 32);
+      await (await esc.fund(salt, 10, (await now()) + 600, commit(secret))).wait();
+      const id = E.keccak256(coder.encode(["address", "bytes32"], [sender.address, salt]));
+      const p = await proof(id, { on: esc });
+      // A valid guardian signature, so only the guard can refuse it.
+      const payload =
+        call === "rotateVerifiers"
+          ? esc.interface.encodeFunctionData(call, [keys, 1, 0, await signed(guardian, await esc.rotateMessage(keys, 1, 0))])
+          : esc.interface.encodeFunctionData(call, [0, await signed(guardian, await esc.freezeMessage(0))]);
+      await (await probe.arm(esc.target, payload)).wait();
+      await (await claim(p, id, secret, recipient, esc)).wait();
+      assert.equal(await probe.tried(), true);
+      assert.equal(await probe.lastError(), esc.interface.encodeErrorResult("Error", ["Reentrant call"]));
+      assert.equal(await esc.guardianNonce(), 0n);
+      assert.equal(await esc.frozen(), false);
+      assert.equal(await esc.verifierKey(0), verifiers[0].publicKey);
+    }
   });
 
   it("refuses tokens that return false", async () => {
