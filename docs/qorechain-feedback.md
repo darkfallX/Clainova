@@ -56,3 +56,9 @@ Notes for the QoreChain team from building Clainova, 25 November 2026. Each one 
 - **See it:** `eth_estimateGas` for `ClainovaClaimsV3.claim`, which calls `pqcVerify` (0x0a01) once, on Diana.
 - **Result:** about 2.3 million gas once a wallet adds the usual 30%, against 442,000 to 450,000 actually used (for example `0xd31dac0c…bd1ac3`, 449,528). The sender pays for the whole limit up front, so a new wallet holding a modest fee top-up was refused with "sender balance < tx cost" although the call costs about 0.05 test QOR. We now send fixed limits measured from receipts.
 - **Suggested fix:** have the estimate charge the precompile's real cost, or document how much to expect, so wallets such as QoreX that estimate for the user do not over-reserve.
+
+## 9. The wallet adapter's main entry cannot be bundled for a browser
+
+- **See it:** with `@qorechain/wallet-adapter` 0.6.0, bundle `import { openEvmWindowMsg } from "@qorechain/wallet-adapter"` for the browser with esbuild (`--platform=browser`).
+- **Result:** the build fails with `Could not resolve "crypto"`, from `src/phantom.js` line 57, which the main entry loads even when an app only wants the EVM window message. Importing `src/evm-window.js` directly builds to about 5 KB, which is what Clainova does today (`web/native.js`).
+- **Suggested fix:** use the Web Crypto API in `phantom.js` or load it only when the Phantom helpers are used, and add per-feature entry points in `exports` (for example `@qorechain/wallet-adapter/evm-window`) so browser apps never reach into `src/`.
