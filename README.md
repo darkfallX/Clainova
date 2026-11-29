@@ -63,7 +63,7 @@ On 28 November 2026 the builder sent test payments to friends' real phone number
 | 99F4264D | [10:36 UTC](https://explore.qore.network/tx/27FC2EB5CD60D87CBE810769CAF5AD826C996995523958C83CB540CE19A5ED55) | Not collected |
 | D75F0071 | [10:38 UTC](https://explore.qore.network/tx/3745910F7064200BC6EF40B3BF0EC52C0BC82053B190C9AB421B98AE977B3407) | Not collected |
 
-Switch the explorer to Testnet to open the links. No phone numbers are published.
+Switch the explorer to Testnet to open the links. No phone numbers are published. The same record is a page on the live site: [clainova.onrender.com/pilot](https://clainova.onrender.com/pilot).
 
 **Why 3 weren't collected, honestly:** we don't know for each person. One cause we found the same day: our free host went to sleep when nobody visited for 15 minutes, and waking up wiped invitations nobody had opened yet. Since 28 November the server keeps itself awake. Even when an invitation is lost, the money isn't: it stays locked until the sender takes it back.
 
@@ -72,6 +72,7 @@ Switch the explorer to Testnet to open the links. No phone numbers are published
 - **Every crypto wallet today has one lock.** Large quantum computers are expected to be able to pick that kind of lock one day.
 - **Every Clainova wallet has a second, quantum-safe lock** (ML-DSA-87). QoreChain checks it on every payment, and refuses anything without it.
 - **We tried to rob our own wallets in public.** We published the old-style keys of three wallets that hold money. Every attempt to take it is refused by the chain, and you can [try it yourself](https://clainova.onrender.com/try/steal).
+- **You can attack the contract itself.** On the same page, three buttons ask the live contract to pay out with a real signature that has one bit changed, with a valid signature but no post-quantum key, or with the guardian's old signature sent again. Diana refuses each one and shows why. These are read-only calls, so nothing can move.
 - **We never hold the money.** It waits in a contract on QoreChain. A link alone isn't enough to take it, a guessed code isn't either, and unclaimed money can only go back to the sender.
 
 ```mermaid
