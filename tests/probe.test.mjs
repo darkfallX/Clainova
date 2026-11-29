@@ -9,7 +9,7 @@ import { createProbes } from "../server/probe.mjs";
 
 function fakeEscrow(signer, keyed) {
   const seen = [];
-  const revert = (reason) => Object.assign(Error("execution reverted"), { reason });
+  const revert = (reason) => Object.assign(Error("execution reverted"), { reason, code: "CALL_EXCEPTION" });
   return {
     seen,
     target: "0xEEc16Da3AD0C4187EBdeF81d91e3b6706159aDd1",
@@ -61,7 +61,7 @@ test("on V4 the attacks add the link secret and the wallet's own signature", asy
   const signer = authority(randomBytes(32)),
     keyed = Wallet.createRandom().address,
     good = "0x" + "11".repeat(32);
-  const revert = (reason) => Object.assign(Error("execution reverted"), { reason });
+  const revert = (reason) => Object.assign(Error("execution reverted"), { reason, code: "CALL_EXCEPTION" });
   const escrow = {
     target: "0xEEc16Da3AD0C4187EBdeF81d91e3b6706159aDd1",
     message: async (id, to, deadline) => "0x" + Buffer.from(id + to + deadline).toString("hex"),
