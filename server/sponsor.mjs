@@ -1,4 +1,5 @@
-import { HDNodeWallet, Interface, encodeBase64, parseEther, sha256 } from "ethers";
+import { HDNodeWallet, Interface, encodeBase64, hexlify, parseEther, sha256 } from "ethers";
+import { pqSign } from "@qorechain/qoresign";
 import { MsgSend } from "cosmjs-types/cosmos/bank/v1beta1/tx.js";
 import { AuthInfo, TxRaw } from "cosmjs-types/cosmos/tx/v1beta1/tx.js";
 import { convertFusd, crossVmGas, crossVmMsg, nativeKeys, qorAddress, signedCalls, signedNative } from "../web/native.js";
@@ -228,6 +229,9 @@ export function createSponsor({
   return {
     account: keys.account,
     address: wallet.address,
+    // ML-DSA-87 signature by the sponsor's registered key, for the steal
+    // page's read-only attacks on a V4 claim. Never used to move funds.
+    sign: (bytes) => hexlify(pqSign(keys.pqKey.secretKey, bytes)),
     fundDemo(rows) {
       const job = queue.then(() => fundDemo(rows));
       queue = job.catch(() => {});
