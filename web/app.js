@@ -25,6 +25,22 @@ let cfg, local, wallet;
 const demoSend = location.pathname === "/try/send";
 const currentPath = location.pathname,
   link = currentPath.startsWith("/c/") ? currentPath.slice(3) : "";
+// ClainovaClaimsV4: the link secret rides in the #fragment, which the browser
+// never sends to the server. Keep it for this tab, then clear it from the address bar.
+const secretKey = "clainova.secret." + link;
+if (link && /^#k=[0-9a-f]{64}$/.test(location.hash)) {
+  try {
+    sessionStorage.setItem(secretKey, "0x" + location.hash.slice(3));
+  } catch {}
+  history.replaceState(null, "", location.pathname + location.search);
+}
+function linkSecret() {
+  try {
+    return sessionStorage.getItem(secretKey);
+  } catch {
+    return null;
+  }
+}
 const invite = (action, body) =>
   api("/api/invite/" + link + (action ? "/" + action : ""), body);
 const action = (id, text, primary = false) =>
@@ -1162,6 +1178,10 @@ async function collect() {
           proof: await wallet.sign(a.payload),
         });
       else {
+        if ((cfg.version || 3) >= 4) {
+          a.secret = linkSecret();
+          if (!a.secret) throw Error("This link is missing its end. Open the full link from your text message.");
+        }
         const tx = await wallet.claim(r, a);
         await invite("settle", {});
         await invite("evidence", { kind: "collection", hash: tx.hash });
