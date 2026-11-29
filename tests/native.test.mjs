@@ -291,7 +291,11 @@ test("the relay also forwards V4's fund and claim, and nothing more", async () =
   assert.equal(ok(claim4), true);
   assert.equal(ok(fund4), true);
   assert.equal(ok(approve(), fund4), true);
-  // Batch funding is the sponsor's, never relayed for a visitor.
-  assert.equal(ok({ to: ESCROW, data: v4.encodeFunctionData("fundMany", [[[ID, 1n, 2n, ID]]]) }), false);
+  // Bulk payouts: a batch, with or without its approval, in that order only.
+  const many = { to: ESCROW, data: v4.encodeFunctionData("fundMany", [[[ID, 1n, 2n, ID]]]) };
+  assert.equal(ok(many), true);
+  assert.equal(ok(approve(), many), true);
+  assert.equal(ok(many, approve()), false);
+  assert.equal(ok(approve("0x" + "11".repeat(20)), many), false);
   assert.equal(ok(fund4, approve()), false);
 });
