@@ -12,6 +12,7 @@ import fs from "node:fs";
 import { Contract, Interface, JsonRpcProvider, AbiCoder, getAddress, keccak256 } from "ethers";
 import { qorAddress } from "../web/native.js";
 import { FEST } from "../server/common.mjs";
+import { escrowVersion } from "../server/network.mjs";
 import { PUBLIC_ENDPOINTS, RestClient, searchTxs } from "@qorechain/sdk";
 
 // Native searches go through the official QoreChain SDK.
@@ -26,10 +27,12 @@ const FROM = Number(process.env.FROM_HEIGHT || saved?.fromHeight || 0);
 const TO = Number(process.env.TO_HEIGHT || saved?.toHeight || 0) || null;
 if (!FROM) throw Error("Set FROM_HEIGHT to the first block of the pilot.");
 
-const { abi } = JSON.parse(fs.readFileSync("dist/contract.json", "utf8"));
+const rpc = new JsonRpcProvider(RPC, 9800, { staticNetwork: true });
+// V4 payments decode with V4's interface (fund and claim gained arguments).
+const version = await escrowVersion(rpc, ESCROW);
+const { abi } = JSON.parse(fs.readFileSync(version >= 4 ? "dist/contract-v4.json" : "dist/contract.json", "utf8"));
 const escrowAbi = new Interface(abi);
 const tokenAbi = new Interface(["function transfer(address,uint256)", "function approve(address,uint256)"]);
-const rpc = new JsonRpcProvider(RPC, 9800, { staticNetwork: true });
 const escrow = new Contract(ESCROW, abi, rpc);
 
 async function search(query) {
