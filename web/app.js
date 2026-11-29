@@ -291,7 +291,7 @@ async function counter() {
         </div>
         <button class="primary wide">Continue <span class="arrow" aria-hidden="true">→</span></button>
       </form>
-      <p class="formnote">Your recipient can create a wallet when they collect.</p>
+      <p class="formnote">Your recipient can create a wallet when they collect.${demoSend ? "" : ' <button type="button" class="linkish" id="bulkOpen">Pay several people</button>'}</p>
     </section>
     <section id="amountPanel" hidden>
       <div class="intro"><h1>How much?</h1></div>
@@ -398,6 +398,73 @@ async function counter() {
     showAmount(true);
   });
   click("#editRecipient", () => showAmount(false));
+  // Bulk payouts: paste a list, check it, fund everyone in one transaction (V4
+  // fundMany), then one text per person.
+  click("#bulkOpen", () => bulkPayouts());
+  function bulkPayouts(text = "") {
+    modal(
+      "Pay several people",
+      '<p class="helper">One person per line: mobile number, amount in test fUSD, and an optional note. A number without + uses the country chosen on the counter. Up to 50 people.</p>' +
+        '<div class="field"><label for="bulk">People to pay</label><textarea id="bulk" rows="8" spellcheck="false" placeholder="801 234 5678, 20, Speaker fee&#10;+44 7400 123456, 15"></textarea></div>' +
+        '<div id="bulkPreview"></div>' +
+        action("bulkCheck", "Check the list", true),
+    );
+    el("#bulk").value = text;
+    click("#bulkCheck", async () => {
+      const { parsePhoneNumberFromString } = await phoneLib;
+      const lines = el("#bulk").value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      if (!lines.length) throw Error("Paste at least one line.");
+      if (lines.length > 50) throw Error("Up to 50 people at a time.");
+      const items = lines.map((line, i) => {
+        const [rawPhone = "", rawAmount = "", ...rest] = line.split(/[,;\t]/).map((x) => x.trim());
+        const entered = rawPhone.replace(/[\s()-]/g, "");
+        const parsed = entered ? parsePhoneNumberFromString(entered, entered.startsWith("+") ? undefined : dial.value) : null;
+        const error = !parsed?.isValid()
+          ? "Check this mobile number."
+          : !/^\d{1,5}(\.\d{1,6})?$/.test(rawAmount) || Number(rawAmount) <= 0
+            ? "Enter an amount such as 20 or 2.5."
+            : "";
+        return { line: i + 1, phone: parsed?.isValid() ? parsed.number : rawPhone, amount: rawAmount, note: rest.join(", ").slice(0, 80), error };
+      });
+      const bad = items.filter((x) => x.error);
+      const total = items.reduce((sum, x) => sum + (x.error ? 0 : Number(x.amount)), 0);
+      el("#bulkPreview").innerHTML =
+        '<ol class="notes">' +
+        items
+          .map((x) => "<li><strong>Line " + x.line + (x.error ? ' · <span class="pq-bad">' + esc(x.error) + "</span>" : "") + "</strong><span>" + esc((x.phone || "—") + " · " + x.amount + " test fUSD" + (x.note ? " · " + x.note : "")) + "</span></li>")
+          .join("") +
+        "</ol>" +
+        (bad.length
+          ? '<p class="field-error">Fix ' + bad.length + " line" + (bad.length > 1 ? "s" : "") + ", then check the list again.</p>"
+          : '<p class="notice">' + items.length + " payments, " + money(Math.round(total * 1e6)) + " test fUSD in all, 7 days to collect." +
+            (local ? " This rehearsal uses a local inbox; no SMS is sent." : " Your wallet funds them all in one post-quantum transaction, then each person gets their own text.") +
+            "</p>" + (!local ? walletBox() + convertChoice() : "") + (local || wallet.current ? action("bulkIssue", "Fund " + items.length + " and send " + items.length + " texts", true) : ""));
+      if (bad.length) return;
+      bindWallet(() => bulkPayouts(el("#bulk")?.value || ""));
+      const keys = items.map(() => crypto.randomUUID());
+      click("#bulkIssue", async () => {
+        status("Creating " + items.length + " invitations…");
+        const rows = [];
+        for (const [i, x] of items.entries())
+          rows.push(await api("/api/payments", { phone: x.phone, amount: x.amount, note: x.note, seconds: 604800, requestKey: keys[i], sender: wallet.current?.address }));
+        if (!local) {
+          const drafts = rows.filter((r) => r.state === "draft");
+          if (drafts.length) {
+            const tx = await wallet.fundMany(drafts, el("#convert")?.checked);
+            for (const r of drafts) await api("/api/payments/" + r.id + "/evidence", { kind: "funding", hash: tx.hash });
+          }
+          for (const [i, r] of rows.entries()) {
+            status("Sending text " + (i + 1) + " of " + rows.length + "…");
+            await api("/api/payments/" + r.id + "/deliver", {});
+          }
+        }
+        close();
+        status(rows.length + " payments issued.", 6000);
+        history.pushState(null, "", "/ledger");
+        await ledger();
+      });
+    });
+  }
   el("#payment").oninput = (e) => {
     const shown = /^\d+(\.\d*)?$/.test(amount.value) ? amount.value : "—";
     if (e.target === amount && el("#slipAmount").textContent !== shown)
