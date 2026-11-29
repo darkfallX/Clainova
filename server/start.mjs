@@ -64,6 +64,17 @@ const app = service({
 // Public bait wallets for /try/steal, attacked every hour on the live network.
 const bait = !local && app.demo ? createBait() : null;
 bait?.start();
+// Keep "Only collect" stocked: refill shortly after start (a restart empties
+// the database), every hour, and whenever a visitor leaves fewer than two.
+const refill = () =>
+  app
+    .refillPool()
+    .then((r) => console.log("Demo pool", JSON.stringify(r)))
+    .catch((err) => console.log("Demo pool refill failed:", err.message));
+if (!local && app.demo && live?.fundDemo) {
+  setTimeout(refill, 20000).unref?.();
+  setInterval(refill, 3600 * 1000).unref?.();
+}
 const staticFiles = {
   "/pocket-fold.webp": ["pocket-fold.webp", "image/webp"],
   "/styles.css": ["styles.css", "text/css"],
@@ -315,7 +326,10 @@ async function handle(req, res) {
   else if (route === "POST /api/try") {
     requireThat(app.demo, "Page unavailable.", 404);
     const who = visitor();
-    if (parts.length === 2) data = await app.take(who);
+    if (parts.length === 2) {
+      data = await app.take(who);
+      if (!local && live?.fundDemo && app.pool() < 2) refill();
+    }
     else if (parts[2] === "sent") data = await app.sent(who);
     else if (parts[2] === "fund") data = await app.fundSender(who, b.destination);
     else if (parts[2] === "send") data = await app.send(who, b);
