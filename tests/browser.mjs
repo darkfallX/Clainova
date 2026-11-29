@@ -252,6 +252,12 @@ try {
   await page.goto(origin + "/ledger");
   await page.getByRole("heading", { name: "Payment ledger." }).waitFor();
   if (!record) {
+    // The accounting export: every receipt, never a full phone number.
+    const [csv] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download CSV" }).click()]);
+    const text = fs.readFileSync(await csv.path(), "utf8");
+    assert.ok(text.startsWith('"Reference","Note","Recipient","Amount (test fUSD)","State"'));
+    assert.ok(text.includes('"Collected"') && text.includes('"Workshop speaker fee"'));
+    assert.ok(!/\+?234\d{6,}/.test(text), "no phone numbers in the export");
     const codeLink = await issue("Verification expiry");
     await page.goto(origin + codeLink);
     await page.getByRole("button", { name: "Get verification code" }).click();
