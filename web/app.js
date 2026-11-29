@@ -1264,6 +1264,7 @@ const PROBES = [
   ["bitflip", "One flipped bit", "A wallet with a proven ML-DSA-87 key presents a real verifier attestation with one of its 4,627 bytes changed. pqcVerify (0x0a01) decides."],
   ["classical", "No post-quantum key", "A perfectly valid attestation, presented by an ordinary account with only a classical key. pqcKeyStatus (0x0a02) decides."],
   ["replay", "Replayed guardian signature", "The guardian’s real ML-DSA-87 freeze signature from 27 November, sent again. Each guardian signature works once."],
+  ["secret", "Wrong link secret", "A wallet with a proven key, a valid attestation and its own signature, but not the secret from the invitation link. The escrow checks it against the commitment stored at funding."],
 ];
 async function steal() {
   if (!cfg.demo)
@@ -1330,7 +1331,7 @@ async function steal() {
         action("attackNow", "Run the six attacks now", true) +
         "</div></section>" +
         '<section class="step"><h3>Attack the contract’s own checks</h3><p class="helper">Each button asks ClainovaClaimsV3 on Diana to pay out with something forged. It is a read-only call: nothing is sent and nothing can move, and you see Diana’s answer word for word.</p><ol class="notes" id="probes">' +
-        PROBES.map(
+        PROBES.filter(([kind]) => kind !== "secret" || (cfg.version || 3) >= 4).map(
           ([kind, label, what]) =>
             "<li><strong>" + esc(label) + '</strong><span>' + esc(what) + '</span><span class="probe" id="probe-' + kind + '"></span>' +
             action("run-" + kind, "Try it") +
@@ -1339,7 +1340,7 @@ async function steal() {
         "</ol></section>",
       "steal",
     );
-    for (const [kind] of PROBES)
+    for (const [kind] of PROBES.filter(([kind]) => kind !== "secret" || (cfg.version || 3) >= 4))
       click("#run-" + kind, async () => {
         const out = el("#probe-" + kind);
         out.textContent = "Asking Diana…";
