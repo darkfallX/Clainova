@@ -6,9 +6,10 @@ import { Wallet, getBytes, hexlify } from "ethers";
 import { requireThat } from "./common.mjs";
 
 const REST = "https://api-testnet.qore.host";
-// The guardian's real freeze from 27 November 2026 (nonce 0), see
-// submission/diana-deployment-v3.json.
+// Each contract's real guardian freeze (nonce 0), already used: V3's from
+// 27 November 2026, V4's from 29 November (submission/diana-deployment-v3.json, -v4.json).
 export const GUARDIAN_FREEZE = "24461513859F47166D0B52947DDD8902CC2E40E292CBE43643920846310E92E8";
+export const GUARDIAN_FREEZE_V4 = "37EEF1F50480D997CD25CDCE3D296434AC364896DF6DB15CE78D76A75FA1B728";
 
 // keyed: a wallet with a registered, possession-proven ML-DSA-87 key. On V4 it
 // also signs the claim sentence (sign), and secretFor gives a payment's link secret.
@@ -65,7 +66,7 @@ export function createProbes({ escrow, signer, waiting, keyedWallet, version = 3
     },
     // Replays the guardian's real, already used freeze signature.
     async replay() {
-      const tx = await fetchTx(GUARDIAN_FREEZE);
+      const tx = await fetchTx(v4 ? GUARDIAN_FREEZE_V4 : GUARDIAN_FREEZE);
       const message = tx?.tx?.body?.messages?.[0];
       requireThat(message?.payload, "Could not read the guardian's freeze from Diana.", 502);
       const data = hexlify(Buffer.from(message.payload, "base64"));
