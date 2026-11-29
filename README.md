@@ -8,6 +8,8 @@
 
 **Try it in about two minutes, with no phone or wallet needed: [clainova.onrender.com/try](https://clainova.onrender.com/try).** Everything uses test money on QoreChain's Diana test network.
 
+**Watch the 2-minute demo:** [download the video (MP4, 1080p)](https://github.com/darkfallX/Clainova/releases/download/demo-video/clainova-demo.mp4).
+
 | On QoreChain Diana | |
 |---|---|
 | Live escrow contract | **ClainovaClaimsV3** `0xEEc16Da3AD0C4187EBdeF81d91e3b6706159aDd1`, source [contracts/ClainovaClaimsV3.sol](contracts/ClainovaClaimsV3.sol), [deployment record](submission/diana-deployment-v3.json) |
