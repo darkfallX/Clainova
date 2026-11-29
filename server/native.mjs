@@ -119,6 +119,7 @@ const escrowAbi = new Interface([
   "function fund(bytes32,uint128,uint64,bytes32)",
   "function claim(bytes32,uint64,bytes)",
   "function claim(bytes32,uint64,bytes32,bytes[],bytes)",
+  "function fundMany((bytes32,uint128,uint64,bytes32)[])",
   "function refund(bytes32)",
 ]);
 const selector = (abi, signature) => abi.getFunction(signature).selector;
@@ -211,7 +212,8 @@ export function allowedCalls(messages, contracts = {}) {
   }
   if (calls.some((c) => c.sender !== calls[0].sender)) return false;
   const names = calls.map((c) => c.name).join(",");
-  return ["claim", "refund", "transfer", "fund", "approve,fund"].includes(names);
+  // fundMany (V4 bulk payouts) only moves the sender's own money into the escrow.
+  return ["claim", "refund", "transfer", "fund", "approve,fund", "fundMany", "approve,fundMany"].includes(names);
 }
 
 // The fee swap: exactly one ERC-20-to-coin conversion of this app's token,
