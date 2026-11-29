@@ -8,6 +8,7 @@ import { openStore } from "./store.mjs";
 import { authority, liveAdapters } from "./network.mjs";
 import { smsChannel } from "./sms.mjs";
 import { createBait } from "./bait.mjs";
+import { createProbes } from "./probe.mjs";
 import { service, equal } from "./service.mjs";
 import { secret, now, requireThat } from "./common.mjs";
 
@@ -63,6 +64,17 @@ const app = service({
 });
 // Public bait wallets for /try/steal, attacked every hour on the live network.
 const bait = !local && app.demo ? createBait() : null;
+// Read-only attacks on the escrow's own checks, using a published wallet that
+// has a proven ML-DSA-87 key.
+const probes =
+  bait && live
+    ? createProbes({
+        escrow: live.escrow,
+        signer,
+        waiting: () => app.poolIds()[0],
+        keyedWallet: JSON.parse(fs.readFileSync("server/bait-wallets.json", "utf8")).wallets[0].address,
+      })
+    : null;
 bait?.start();
 // Keep "Only collect" stocked: refill shortly after start (a restart empties
 // the database), every hour, and whenever a visitor leaves fewer than two.
@@ -341,6 +353,15 @@ async function handle(req, res) {
   else if (route === "GET /api/bait") {
     requireThat(bait, "Page unavailable.", 404);
     data = await bait.view();
+  } else if (route === "POST /api/bait" && parts[2] === "probe") {
+    requireThat(probes, "Page unavailable.", 404);
+    requireThat(
+      store.limit("probe", 1, 3, now()) &&
+        store.limit("probe:" + store.sign(clientAddress(req)), 30, 86400, now()),
+      "An attack just ran. Try again in a few seconds.",
+      429,
+    );
+    data = await probes.run(String(b.kind || ""));
   } else if (route === "POST /api/bait") {
     requireThat(bait, "Page unavailable.", 404);
     // One attack round every two minutes for everyone, so the button can't be
