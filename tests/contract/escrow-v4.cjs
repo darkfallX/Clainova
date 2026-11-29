@@ -388,6 +388,41 @@ const E = require("ethers");
     }
   });
 
+  it("refuses a batch or a claim re-entered by the token", async () => {
+    const evil = await deploy("ReentrantAnyFixture");
+    const esc = await deploy("ClainovaClaimsV4", [evil.target, [verifiers[0].publicKey], 1, guardian.publicKey]);
+    await (await evil.mint(sender.address, 100000000)).wait();
+    await (await evil.approve(esc.target, 100000000)).wait();
+    const at = (await now()) + 600;
+    const batch = [{ salt: E.toBeHex(++seq, 32), amount: 1, expiry: at, secretCommit: commit("0x05") }];
+    // During a deposit the token calls fundMany again.
+    await (await evil.arm(esc.target, esc.interface.encodeFunctionData("fundMany", [batch]), true)).wait();
+    await assert.rejects(esc.fund(E.toBeHex(++seq, 32), 1, at, commit("0x06")));
+    // During a payout the token calls claim again.
+    await (await evil.arm(E.ZeroAddress, "0x", true)).wait();
+    const secret = E.hexlify(E.randomBytes(32));
+    const salt = E.toBeHex(++seq, 32);
+    await (await esc.fund(salt, 1000, at, commit(secret))).wait();
+    const id = E.keccak256(coder.encode(["address", "bytes32"], [sender.address, salt]));
+    const p = await proof(id, { on: esc });
+    await (await evil.arm(esc.target, esc.interface.encodeFunctionData("claim", [id, p.deadline, secret, p.attestations, p.mine]), false)).wait();
+    await assert.rejects(claim(p, id, secret, recipient, esc));
+    assert.equal((await esc.payments(id)).state, 1n);
+  });
+
+  it("accepts tokens that return no data", async () => {
+    const silent = await deploy("SilentTokenFixture");
+    const esc = await deploy("ClainovaClaimsV4", [silent.target, [verifiers[0].publicKey], 1, guardian.publicKey]);
+    await (await silent.mint(sender.address, 1000)).wait();
+    await (await silent.approve(esc.target, 1000)).wait();
+    const secret = E.hexlify(E.randomBytes(32));
+    const salt = E.toBeHex(++seq, 32);
+    await (await esc.fund(salt, 1000, (await now()) + 600, commit(secret))).wait();
+    const id = E.keccak256(coder.encode(["address", "bytes32"], [sender.address, salt]));
+    await (await claim(await proof(id, { on: esc }), id, secret, recipient, esc)).wait();
+    assert.equal(await silent.balanceOf(recipient.address), 1000n);
+  });
+
   it("refuses tokens that return false", async () => {
     const bad = await deploy("FalseTokenFixture");
     const esc = await deploy("ClainovaClaimsV4", [bad.target, [verifiers[0].publicKey], 1, guardian.publicKey]);
@@ -396,7 +431,8 @@ const E = require("ethers");
 
   // ------------------------------------------------------------- accounting
 
-  it("keeps the escrow balance equal to the open payments through 200 random steps", async () => {
+  it("keeps the escrow balance equal to the open payments through 200 random steps", async function () {
+    this.timeout(900000); // slow under coverage instrumentation
     let state = 7;
     const rand = (n) => ((state = (state * 48271) % 2147483647) % n);
     const open = new Map();
