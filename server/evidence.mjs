@@ -196,7 +196,11 @@ export async function readNativeEvidence(rpc, escrow, row, kind, hash) {
   } else {
     const name = { funding: "fund", collection: "claim", refund: "refund" }[kind];
     requireThat(name, "Unknown payment event.");
+    const idOf = (salt) => keccak256(AbiCoder.defaultAbiCoder().encode(["address", "bytes32"], [payment.sender, salt]));
     const match = calls.find((c) => {
+      // V4 can fund this payment inside a batch.
+      if (name === "fund" && c.call.name === "fundMany")
+        return c.call.args[0].some((d) => idOf(d.salt) === row.id) && c.sender === qor(payment.sender);
       if (c.call.name !== name) return false;
       if (name === "fund")
         return (
