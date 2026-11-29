@@ -228,7 +228,7 @@ async function handle(req, res) {
       return;
     }
     const page =
-      ["/", "/try", "/try/send", "/try/steal", "/ledger", "/privacy", "/terms"].includes(pathname) ||
+      ["/", "/try", "/try/send", "/try/steal", "/pilot", "/ledger", "/privacy", "/terms"].includes(pathname) ||
       /^\/c\/[\da-f]{64}\.[\da-f]{64}$/.test(pathname);
     // Split bundles have hashed names that change with every build.
     const chunk =
@@ -349,6 +349,10 @@ async function handle(req, res) {
       data = await app.operatorEvidence("visitor:" + who, b.id, "funding", b.hash);
     else if (parts[2] === "note")
       data = await app.operatorNote("visitor:" + who, b.id, b.envelope);
+  } else if (route === "GET /api/pilot") {
+    // The outside test's record, rebuilt from Diana by scripts/pilot-report.mjs.
+    requireThat(fs.existsSync("submission/pilot.json"), "No record yet.", 404);
+    data = JSON.parse(fs.readFileSync("submission/pilot.json", "utf8"));
   } else if (route === "GET /api/health") data = { ...(await app.health()), upSince };
   else if (route === "GET /api/bait") {
     requireThat(bait, "Page unavailable.", 404);
