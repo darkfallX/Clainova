@@ -21,6 +21,7 @@ services:
         - submission/live-check*.json
         - submission/qorex-collect.json
         - tests/**
+        - contracts/**
     healthCheckPath: /api/health
     envVars:
       - key: MODE
