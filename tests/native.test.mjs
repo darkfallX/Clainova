@@ -276,3 +276,22 @@ test("a QoreX qor1 account maps to the EVM address with the same 20 bytes", asyn
   assert.equal(evmAddress("qor1xs23xt6p24eyy6t0uxymr3c3aegtjy2g3qh2ke"), "0x3415132F41557242696fe189B1C711EE50b91148");
   assert.throws(() => evmAddress("cosmos1xs23xt6p24eyy6t0uxymr3c3aegtjy2g3qh2ke"));
 });
+
+test("the relay also forwards V4's fund and claim, and nothing more", async () => {
+  const { Interface } = await import("ethers");
+  const v4 = new Interface([
+    "function fund(bytes32,uint128,uint64,bytes32)",
+    "function claim(bytes32,uint64,bytes32,bytes[],bytes)",
+    "function fundMany((bytes32,uint128,uint64,bytes32)[])",
+  ]);
+  const sender = "qor1" + "q".repeat(38);
+  const ok = (...calls) => allowedCalls(calls.map((c) => crossVmMsg(sender, c.to, c.data)), { escrow: ESCROW, token: FEST });
+  const fund4 = { to: ESCROW, data: v4.encodeFunctionData("fund", [ID, 1n, 2n, ID]) };
+  const claim4 = { to: ESCROW, data: v4.encodeFunctionData("claim", [ID, 2n, ID, ["0x01"], "0x02"]) };
+  assert.equal(ok(claim4), true);
+  assert.equal(ok(fund4), true);
+  assert.equal(ok(approve(), fund4), true);
+  // Batch funding is the sponsor's, never relayed for a visitor.
+  assert.equal(ok({ to: ESCROW, data: v4.encodeFunctionData("fundMany", [[[ID, 1n, 2n, ID]]]) }), false);
+  assert.equal(ok(fund4, approve()), false);
+});
