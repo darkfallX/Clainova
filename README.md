@@ -1,5 +1,7 @@
 # Clainova
 
+[![Built on QoreChain](https://build.qorechain.io/badge/clainova.svg)](https://build.qorechain.io/p/clainova)
+
 ![Clainova: pay by phone](submission/cover.png)
 
 **Send money to someone's phone number, even if they have never had a crypto wallet.** They get a text, type a code, pick a password, and the money is theirs. Clainova makes their wallet for them on the spot, and it's protected against future quantum computers.
