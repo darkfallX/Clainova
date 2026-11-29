@@ -445,7 +445,7 @@ export function service({ store, authority, live, config, clock = now }) {
         ]) {
           if (!free(await sync(row))) continue;
           store.patch(row.id, { taken: clock(), takenBy: visitor });
-          return { link: linkFor(row.id) };
+          return { link: linkFor(row.id) + fragment(row.id) };
         }
         requireThat(
           false,
