@@ -65,7 +65,8 @@ contract ClainovaClaimsV4 {
     bool public frozen;
 
     bytes32 public constant DOMAIN = keccak256("Clainova/collect/v4");
-    bytes32 public constant RECIPIENT = keccak256("Clainova/recipient/v4");
+    /// @notice The native chain id QoreSign puts in front of signed messages.
+    string public constant NATIVE_CHAIN = "qorechain-diana";
     bytes32 public constant ROTATE = keccak256("Clainova/rotate-verifiers/v4");
     bytes32 public constant FREEZE = keccak256("Clainova/freeze-claims/v4");
     uint256 public constant MAX_PERIOD = 30 days;
@@ -145,8 +146,45 @@ contract ClainovaClaimsV4 {
     }
 
     /// @notice The exact bytes the recipient's own ML-DSA-87 key signs to collect `id`.
+    ///         It is QoreSign's message-signing format, "qorechain-msg-v1|<chain id>|" and
+    ///         a sentence, so QoreX can show the user what they approve (signArbitrary) and
+    ///         a Clainova wallet signs the same bytes. Only this contract, chain, payment,
+    ///         wallet and deadline match it.
     function recipientMessage(bytes32 id, address destination, uint64 deadline) public view returns (bytes memory) {
-        return abi.encode(RECIPIENT, block.chainid, address(this), id, destination, deadline);
+        return abi.encodePacked(
+            "qorechain-msg-v1|",
+            NATIVE_CHAIN,
+            "|Clainova: collect payment ",
+            _hex(abi.encodePacked(id)),
+            " into ",
+            _hex(abi.encodePacked(destination)),
+            " before ",
+            _decimal(deadline),
+            " (contract ",
+            _hex(abi.encodePacked(address(this))),
+            ", chain ",
+            _decimal(block.chainid),
+            ")"
+        );
+    }
+
+    function _hex(bytes memory data) private pure returns (bytes memory out) {
+        bytes16 digits = "0123456789abcdef";
+        out = new bytes(2 + data.length * 2);
+        out[0] = "0";
+        out[1] = "x";
+        for (uint256 i = 0; i < data.length; i++) {
+            out[2 + i * 2] = digits[uint8(data[i]) >> 4];
+            out[3 + i * 2] = digits[uint8(data[i]) & 15];
+        }
+    }
+
+    function _decimal(uint256 value) private pure returns (bytes memory out) {
+        if (value == 0) return "0";
+        uint256 digits;
+        for (uint256 v = value; v > 0; v /= 10) digits++;
+        out = new bytes(digits);
+        for (; value > 0; value /= 10) out[--digits] = bytes1(uint8(48 + (value % 10)));
     }
 
     /// @notice Collect a funded payment.
