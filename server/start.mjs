@@ -329,6 +329,7 @@ async function handle(req, res) {
       session: !!owner,
       chain: app.chain,
       contract: app.contract,
+      version: app.version,
       token: app.token,
       sponsored: app.sponsored,
       demo: app.demo,
