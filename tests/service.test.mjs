@@ -366,3 +366,55 @@ test("sealed notes are stored as envelopes, only after collection and only by th
   const local = fixture();
   assert.throws(() => local.app.addNote({ state: "collected" }, "organiser", envelope), /Diana/);
 });
+test("refills the Only collect pool from slots that survive a restart", async () => {
+  const chain = new Map(),
+    fundings = [];
+  const live = {
+    read: async (id) => chain.get(id) || { state: "draft" },
+    sponsorAddress: Wallet.createRandom().address,
+    fundDemo: async (rows) => {
+      for (const r of rows)
+        chain.set(r.id, { state: "funded", amount: r.amount, expiry: r.expiry, sender: r.sender });
+      fundings.push(rows.length);
+      return "AB".repeat(32);
+    },
+  };
+  const key = randomBytes(32),
+    signer = authority(randomBytes(32));
+  let time = 1780000000;
+  const boot = () =>
+    service({
+      store: openStore(":memory:", key),
+      authority: signer,
+      live,
+      config: { origin: "https://example.org", demo: true },
+      clock: () => time,
+    });
+  // Off without demo payments or a sponsor.
+  const off = service({ store: openStore(":memory:", key), authority: signer, live: { ...live, fundDemo: null }, config: { origin: "https://example.org", demo: true }, clock: () => time });
+  assert.deepEqual(await off.refillPool(), { pool: 0 });
+
+  const first = boot();
+  assert.deepEqual(await first.refillPool(), { pool: 3, restored: 0, funded: 3 });
+  // Enough are waiting: nothing more is funded.
+  assert.deepEqual(await first.refillPool(), { pool: 3, restored: 0, funded: 0 });
+  assert.deepEqual(fundings, [3]);
+  const { link } = await first.take("v1");
+  assert.match(link, /^[0-9a-f]{64}\./);
+
+  // A restart empties the database. The same server key finds all three again
+  // on Diana without paying for them twice.
+  const second = boot();
+  assert.equal(second.pool(), 0);
+  assert.deepEqual(await second.refillPool(), { pool: 3, restored: 3, funded: 0 });
+  assert.deepEqual(fundings, [3]);
+
+  // Collected or nearly expired slots are not offered; new slots are funded.
+  for (const [id, p] of chain) chain.set(id, { ...p, state: "collected" });
+  const third = boot();
+  assert.deepEqual(await third.refillPool(), { pool: 3, restored: 0, funded: 3 });
+  assert.deepEqual(fundings, [3, 3]);
+  time += 2505600 - 1800;
+  const fourth = boot();
+  assert.equal((await fourth.refillPool()).restored, 0);
+});
