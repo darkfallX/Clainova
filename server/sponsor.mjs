@@ -1,7 +1,12 @@
-import { HDNodeWallet, encodeBase64, parseEther, sha256 } from "ethers";
+import { HDNodeWallet, Interface, encodeBase64, parseEther, sha256 } from "ethers";
 import { MsgSend } from "cosmjs-types/cosmos/bank/v1beta1/tx.js";
 import { AuthInfo, TxRaw } from "cosmjs-types/cosmos/tx/v1beta1/tx.js";
-import { nativeKeys, qorAddress, signedNative } from "../web/native.js";
+import { convertFusd, crossVmGas, crossVmMsg, nativeKeys, qorAddress, signedCalls, signedNative } from "../web/native.js";
+
+const calls = new Interface([
+  "function approve(address,uint256)",
+  "function fund(bytes32,uint128,uint64)",
+]);
 import { broadcast, chainRead } from "./native.mjs";
 import { FEST, now, requireThat } from "./common.mjs";
 
@@ -47,6 +52,7 @@ export function createSponsor({
   mnemonic,
   store,
   balance,
+  escrow,
   net = { broadcast, read: chainRead },
   wait = pause,
   clock = now,
@@ -188,11 +194,41 @@ export function createSponsor({
     return { status: "funded", hash };
   }
 
+  // Funds demo payments for "Only collect": converts the bank fUSD they need,
+  // approves the escrow and funds each one, all in one hybrid-signed
+  // transaction of MsgCrossVMCall calls, so they all land or none do.
+  async function fundDemo(rows) {
+    await ready();
+    requireThat(escrow && rows.length > 0 && rows.length <= 5, "Nothing to fund.", 400);
+    requireThat(
+      (await balance(wallet.address)) >= RESERVE,
+      "The gas sponsor is empty. Ask the organiser to refill it, then retry.",
+      503,
+    );
+    const total = rows.reduce((sum, r) => sum + BigInt(r.amount), 0n);
+    const messages = [
+      convertFusd(keys.account, wallet.address, FEST, total),
+      crossVmMsg(keys.account, FEST, calls.encodeFunctionData("approve", [escrow, total])),
+      ...rows.map((r) => crossVmMsg(keys.account, escrow, calls.encodeFunctionData("fund", [r.salt, r.amount, r.expiry]))),
+    ];
+    const gas = crossVmGas.fund + 300000n * BigInt(rows.length);
+    const raw = encodeBase64(signedCalls(keys, await account(), messages, gas).txBytes);
+    await submit(raw);
+    const hash = hashOf(raw);
+    requireThat((await settled(hash, 40)) === "confirmed", "Funding the demo payments did not confirm.", 502);
+    return hash;
+  }
+
   // One job at a time keeps sequence numbers in order within this process.
   let queue = Promise.resolve();
   return {
     account: keys.account,
     address: wallet.address,
+    fundDemo(rows) {
+      const job = queue.then(() => fundDemo(rows));
+      queue = job.catch(() => {});
+      return job;
+    },
     pay(id, destination) {
       const job = queue.then(() => payGas(id, destination));
       queue = job.catch(() => {});
