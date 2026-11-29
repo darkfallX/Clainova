@@ -46,7 +46,7 @@ jobs:
           if [ -z "$HOOK" ]; then echo "No RENDER_DEPLOY_HOOK secret, skipping the deploy."; exit 0; fi
           # A restart wipes unopened invitations, so skip it when only docs,
           # evidence or tests changed (but /pilot serves submission/pilot.json).
-          if git cat-file -e "$BEFORE" 2>/dev/null && ! git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -vE '(\.md$|^docs/|^tests/)' | grep -qvE '^submission/(.*\.png|diana-.*\.json|live-check.*\.json|qorex-collect\.json)$'; then
+          if git cat-file -e "$BEFORE" 2>/dev/null && ! git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -vE '(\.md$|^docs/|^tests/|^contracts/)' | grep -qvE '^submission/(.*\.png|diana-.*\.json|live-check.*\.json|qorex-collect\.json)$'; then
             echo "Only docs, evidence or tests changed: no deploy."; exit 0
           fi
           curl --fail --silent --show-error --max-time 60 -X POST "$HOOK" > /dev/null
