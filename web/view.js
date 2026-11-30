@@ -49,6 +49,9 @@ export function state(r) {
         refunded: "Refunded",
       }[r.state] || "Preview";
 }
+const SYMBOLS = { "0x4604e7e45b2ecdbfbdc157103f5b2b62cb16451a": "fBTC", "0x02292293c13880a26242690eb70a0e42b8e91c28": "fETH", "0x0000000000000000000000000000000000000000": "QOR" };
+// The asset a payment is in: fUSD unless a V5 payment names another.
+export const symbol = (r = {}) => SYMBOLS[String(r.asset || "").toLowerCase()] || "fUSD";
 export function receipt(r = {}) {
   const label = state(r);
   const mark = stamps[label];
@@ -56,10 +59,11 @@ export function receipt(r = {}) {
     <div class="receipt">
       <div class="receipttop"><strong>Payment slip</strong><span class="slip-status ${statusClass(label)}${mark ? " visually-hidden" : ""}">${esc(label)}</span></div>
       ${mark ? `<div class="stamp ${mark[1]}" aria-hidden="true">${mark[0]}<small>Clainova</small></div>` : ""}
-      <div class="total"><span id="slipAmount">${r.amount == null ? "—" : esc(money(r.amount))}</span> <small>test fUSD</small></div>
+      <div class="total"><span id="slipAmount">${r.amount == null ? "—" : esc(money(r.amount))}</span> <small>test ${symbol(r)}</small></div>
       ${r.note ? `<p class="slip-note">${esc(r.note)}</p>` : ""}
       <dl>
         <div><dt>Recipient</dt><dd id="slipPhone">${esc(r.mask || "Awaiting recipient")}</dd></div>
+        ${r.vestSeconds ? `<div><dt>Paid out</dt><dd>Over ${r.vestSeconds / 86400} days</dd></div>` : ""}
         <div><dt>Collect by</dt><dd id="slipExpiry">${esc(r.expiry ? date(r.expiry) : "Within 7 days")}</dd></div>
         ${r.id ? `<div><dt>Reference</dt><dd class="code">${esc(r.id.slice(2, 10).toUpperCase())}</dd></div>` : ""}
       </dl>
