@@ -182,8 +182,9 @@ function askRecoveryCode() {
       await wallet.restoreWithCode(el("#recoveryCode").value);
       close();
       status("Recovery code accepted. This wallet works on this device again.", 6000);
-      resolve();
     });
+    // Closing without a code carries on; the wallet card offers it again.
+    el("#review").addEventListener("close", resolve, { once: true });
   });
 }
 // Moves a collected wallet's post-quantum key onto a recovery code (MsgRotatePQCKey).
