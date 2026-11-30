@@ -1452,7 +1452,7 @@ async function assist() {
   } catch {}
   if (!saved?.k)
     return main(
-      title("Assistant", "Open the assistant link your organiser sent you. It lets you pay people from the organiser’s wallet, up to a daily limit."),
+      title("Assistant", "Open the assistant link your organiser sent you. It lets you pay people from the organiser’s wallet, up to a daily limit QoreChain enforces."),
       "assist",
     );
   const [{ Wallet, getBytes }, tools] = await Promise.all([import("ethers"), import("./assistant.js")]);
@@ -1520,7 +1520,7 @@ async function pilot() {
   main(
     title(
       "Real people, real texts.",
-      "On 28 November 2026 the builder sent test payments to friends’ phones as ordinary SMS. This is what Diana recorded.",
+      "On 28 November 2026 the builder sent test payments to friends’ phones as ordinary SMS. This is what QoreChain’s Diana testnet recorded.",
     ) +
       summary([
         ["Invitations sent by SMS", String(s.funded)],
