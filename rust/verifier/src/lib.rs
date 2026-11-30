@@ -64,6 +64,29 @@ pub fn attestation_message(
     out
 }
 
+/// `DOMAIN = keccak256("Clainova/collect/v5")` in ClainovaClaimsV5.
+pub fn domain_v5() -> [u8; 32] {
+    keccak256(b"Clainova/collect/v5")
+}
+
+/// The exact bytes ClainovaClaimsV5 asks each verifier to sign: V4's six words
+/// under the V5 domain, then the payment's salted phone commitment, so the
+/// signature also says which number was checked.
+/// `abi.encode(DOMAIN, chainid, this, id, wallet, deadline, phoneCommit)`.
+pub fn attestation_message_v5(
+    chain_id: u64,
+    contract: &[u8; 20],
+    id: &[u8; 32],
+    destination: &[u8; 20],
+    deadline: u64,
+    phone_commit: &[u8; 32],
+) -> Vec<u8> {
+    let mut out = attestation_message(chain_id, contract, id, destination, deadline);
+    out[0..32].copy_from_slice(&domain_v5());
+    out.extend_from_slice(phone_commit);
+    out
+}
+
 /// "0x" + 40 hex characters, any case. Returns None for anything else.
 pub fn parse_address(text: &str) -> Option<[u8; 20]> {
     parse_fixed::<20>(text)
@@ -175,6 +198,9 @@ struct AttestRequest {
     id: String,
     destination: String,
     deadline: u64,
+    /// Present for ClainovaClaimsV5: the payment's phone commitment, bytes32.
+    #[serde(default)]
+    phone_commit: Option<String>,
 }
 
 /// The running service: the key, the settings and the rate limiter.
@@ -255,7 +281,15 @@ impl Verifier {
         if !self.take_rate_slot() {
             return Reply::error(429, "too many signatures this minute");
         }
-        let message = attestation_message(self.config.chain_id, &contract, &id, &destination, request.deadline);
+        let message = match request.phone_commit.as_deref() {
+            None => attestation_message(self.config.chain_id, &contract, &id, &destination, request.deadline),
+            Some(text) => match parse_bytes32(text) {
+                Some(commit) if commit != [0u8; 32] => {
+                    attestation_message_v5(self.config.chain_id, &contract, &id, &destination, request.deadline, &commit)
+                }
+                _ => return Reply::error(400, "phoneCommit must be a nonzero 32-byte hex"),
+            },
+        };
         match self.key.expanded_key().sign_deterministic(&message, &[]) {
             Ok(signature) => Reply::json(
                 200,
@@ -334,6 +368,20 @@ mod tests {
 
     fn bearer() -> String {
         format!("Bearer {TOKEN}")
+    }
+
+    #[test]
+    fn v5_message_adds_the_phone_commitment_under_its_own_domain() {
+        // ethers: id("Clainova/collect/v5")
+        assert_eq!(hex::encode(domain_v5()), hex::encode(keccak256(b"Clainova/collect/v5")));
+        let contract = parse_address(ESCROW).unwrap();
+        let commit = [7u8; 32];
+        let v4 = attestation_message(9800, &contract, &[0xab; 32], &[1u8; 20], 1767225600);
+        let v5 = attestation_message_v5(9800, &contract, &[0xab; 32], &[1u8; 20], 1767225600, &commit);
+        assert_eq!(v5.len(), 7 * 32);
+        assert_ne!(v5[0..32], v4[0..32]);
+        assert_eq!(v5[32..192], v4[32..192]);
+        assert_eq!(v5[192..224], commit);
     }
 
     #[test]
