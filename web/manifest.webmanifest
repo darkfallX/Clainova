@@ -1,0 +1,14 @@
+{
+  "name": "Clainova",
+  "short_name": "Clainova",
+  "description": "Pay someone by phone number, before they have a wallet. Payments wait in escrow on QoreChain.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f5f1",
+  "theme_color": "#f6f5f1",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
