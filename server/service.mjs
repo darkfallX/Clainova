@@ -777,7 +777,7 @@ export function service({ store, authority, live, config, clock = now }) {
       const signature = await authority.attest({ id: row.id, destination, deadline, payload, ...phone });
       // Two verifier keys in two processes (Rust and Node): both sign, in the
       // escrow's key order, and a claim needs both.
-      const signatures = [signature, ...(authority.cosigner ? [await authority.cosigner.attest({ payload })] : [])];
+      const signatures = [signature, ...(authority.cosigner ? [await authority.cosigner.attest({ id: row.id, destination, deadline, payload, ...phone })] : [])];
       return { payload, signature, signatures, deadline, version };
     },
     async settle(link, body) {
