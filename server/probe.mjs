@@ -30,7 +30,11 @@ export function createProbes({ escrow, signer, waiting, keyedWallet, version = 3
   async function attestation(id, destination) {
     const deadline = clock() + 600;
     const payload = await escrow.message(id, destination, deadline);
-    return { deadline, signature: await signer.attest({ id, destination, deadline, payload }) };
+    // V5 binds the payment's phone commitment, and needs both verifier keys.
+    const phoneCommit = version >= 5 ? (await escrow.payments(id)).phoneCommit : undefined;
+    const signature = await signer.attest({ id, destination, deadline, payload, ...(phoneCommit ? { phoneCommit } : {}) });
+    const others = version >= 5 && signer.cosigner ? [await signer.cosigner.attest({ payload })] : [];
+    return { deadline, signature, others };
   }
   const flip = (signature) => {
     const bytes = getBytes(signature);
@@ -38,8 +42,12 @@ export function createProbes({ escrow, signer, waiting, keyedWallet, version = 3
     return hexlify(bytes);
   };
   // A claim as the escrow version expects it, read-only.
-  async function claim(id, from, deadline, attestationSig, { secret } = {}) {
+  async function claim(id, from, deadline, attestationSig, { secret, others = [] } = {}) {
     if (!v4) return escrow.claim.staticCall(id, deadline, attestationSig, { from });
+    if (version >= 5) {
+      const mine = sign(await escrow.recipientMessage(id, from, from, deadline));
+      return escrow.claim.staticCall(id, deadline, secret ?? secretFor(id), [attestationSig, ...others], mine, from, { from });
+    }
     const mine = sign(await escrow.recipientMessage(id, from, deadline));
     return escrow.claim.staticCall(id, deadline, secret ?? secretFor(id), [attestationSig], mine, { from });
   }
@@ -58,9 +66,9 @@ export function createProbes({ escrow, signer, waiting, keyedWallet, version = 3
     // the bit is the only reason for the refusal.
     async bitflip() {
       const id = await payment();
-      const { deadline, signature } = await attestation(id, keyedWallet);
-      const refused = await answer(() => claim(id, keyedWallet, deadline, flip(signature)));
-      const control = await answer(() => claim(id, keyedWallet, deadline, signature));
+      const { deadline, signature, others } = await attestation(id, keyedWallet);
+      const refused = await answer(() => claim(id, keyedWallet, deadline, flip(signature), { others }));
+      const control = await answer(() => claim(id, keyedWallet, deadline, signature, { others }));
       return { ...refused, control: control.refused ? control.reason : "Accepted" };
     },
     // A perfectly valid attestation for an ordinary account with no
@@ -68,8 +76,8 @@ export function createProbes({ escrow, signer, waiting, keyedWallet, version = 3
     async classical() {
       const id = await payment();
       const account = Wallet.createRandom().address;
-      const { deadline, signature } = await attestation(id, account);
-      return answer(() => claim(id, account, deadline, signature));
+      const { deadline, signature, others } = await attestation(id, account);
+      return answer(() => claim(id, account, deadline, signature, { others }));
     },
     // Replays the guardian's real, already used freeze signature.
     async replay() {
@@ -84,10 +92,10 @@ export function createProbes({ escrow, signer, waiting, keyedWallet, version = 3
       ? {
           async secret() {
             const id = await payment();
-            const { deadline, signature } = await attestation(id, keyedWallet);
+            const { deadline, signature, others } = await attestation(id, keyedWallet);
             const wrong = hexlify(Wallet.createRandom().privateKey);
-            const refused = await answer(() => claim(id, keyedWallet, deadline, signature, { secret: wrong }));
-            const control = await answer(() => claim(id, keyedWallet, deadline, signature));
+            const refused = await answer(() => claim(id, keyedWallet, deadline, signature, { secret: wrong, others }));
+            const control = await answer(() => claim(id, keyedWallet, deadline, signature, { others }));
             return { ...refused, control: control.refused ? control.reason : "Accepted" };
           },
         }
