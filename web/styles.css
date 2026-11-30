@@ -1945,7 +1945,6 @@ dialog[open]::backdrop {
   border-radius: 999px;
   font-size: 12px;
   font-weight: 650;
-  letter-spacing: 0.04em;
 }
 .tag-live {
   background: var(--green-tint);
