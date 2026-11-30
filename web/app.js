@@ -370,6 +370,7 @@ async function counter() {
             ${local ? '<option value="60">1 minute · rehearsal</option>' : ""}
           </select></div>
           <div class="field"><label for="note">Payment note <span class="optional">(optional)</span></label><input id="note" maxlength="80" placeholder="Workshop speaker fee"></div>
+          ${cfg.email && !demoSend ? '<div class="field"><label for="email">Also email the link to <span class="optional">(optional)</span></label><input id="email" type="email" maxlength="120" autocomplete="off" placeholder="name@example.com"><span class="helper">The code still goes to the phone. Email carries the link only.</span></div>' : ""}
         </details>
         <button class="primary wide">Review payment <span class="arrow" aria-hidden="true">→</span></button>
       </form>
@@ -606,6 +607,7 @@ async function counter() {
       amount: amount.value.trim(),
       note: el("#note").value,
       seconds: Number(period.value),
+      ...(el("#email")?.value.trim() ? { email: el("#email").value.trim() } : {}),
     };
     if (
       !/^\d{1,5}(\.\d{1,6})?$/.test(b.amount) ||
@@ -1146,7 +1148,7 @@ let verificationTimer;
 let verifiedToken = sessionStorage.getItem(grantKey);
 let justCollected = false;
 
-function verificationStep({ requested, validFor }, demo) {
+function verificationStep({ requested, validFor }, demo, channels) {
   const hint = validFor
     ? demo
       ? "Enter the six-digit code. If it is not shown, request another."
@@ -1171,7 +1173,15 @@ function verificationStep({ requested, validFor }, demo) {
   }
   return contents + '<div class="actions">' +
     action("getCode", requested ? "Request another code" : "Get verification code", !validFor) +
-    "</div></div>";
+    (channels?.whatsapp ? action("getCodeWa", "Send it by WhatsApp") : "") +
+    (channels?.telegram
+      ? '<a class="secondary" id="getCodeTg" target="_blank" rel="noreferrer" href="' + esc(channels.telegram) + '">Get it on Telegram</a>'
+      : "") +
+    "</div>" +
+    (channels?.telegram
+      ? '<p class="formnote">On Telegram, share your number with the bot. It sends the code only if the number matches this invitation.</p>'
+      : "") +
+    "</div>";
 }
 
 function startVerificationTimer({ validFor, retryIn }) {
@@ -1216,6 +1226,43 @@ function onChain(r) {
     "</ol></section>"
   );
 }
+// The last public facts this device saw about its wallet, for the offline
+// screen: the address, a balance with its time, and the latest receipt. No
+// phone number, link or key is kept here.
+const LAST = "clainova-wallet-last";
+function remember(fields) {
+  try {
+    const prev = JSON.parse(localStorage.getItem(LAST) || "{}");
+    const next = prev.address && fields.address && prev.address !== fields.address ? fields : { ...prev, ...fields };
+    localStorage.setItem(LAST, JSON.stringify(next));
+  } catch {}
+}
+function remembered() {
+  try {
+    const last = JSON.parse(localStorage.getItem(LAST) || "null");
+    return last && /^0x[0-9a-fA-F]{40}$/.test(last.address || "") ? last : null;
+  } catch {
+    return null;
+  }
+}
+function offlineWallet() {
+  const last = remembered();
+  if (!last) return "";
+  const when = (t) => new Date(t).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
+  return (
+    '<section class="step offline-wallet"><h3>Your wallet on this device</h3>' +
+    summary([
+      ["Address", last.address],
+      ...(last.balance != null ? [["Last balance", money(Number(last.balance)) + " test fUSD · " + when(last.balanceAt)]] : []),
+      ...(last.receipt
+        ? [["Last payment received", money(Number(last.receipt.amount)) + " test fUSD" + (last.receipt.at ? " · " + when(last.receipt.at * 1000) : "")]]
+        : []),
+      ...(last.receipt?.tx ? [["Transaction", last.receipt.tx.slice(0, 10) + "…" + last.receipt.tx.slice(-8)]] : []),
+    ]) +
+    '<div class="actions">' + action("copyOffline", "Copy address") + "</div>" +
+    '<p class="formnote">These are the last figures this device saw. Your funds are on QoreChain, not on this phone, so they are safe while you are offline.</p></section>'
+  );
+}
 async function collect() {
   const r = await invite("");
   clearTimeout(verificationTimer);
@@ -1253,6 +1300,8 @@ async function collect() {
     }
     bindWallet(collect);
     postQuantum(r);
+    if (!local && r.destination)
+      remember({ address: r.destination, receipt: { amount: String(r.amount), tx: r.evidence?.collection?.native || null, at: r.ended || null } });
     sealedNotes(
       r,
       "recipient",
@@ -1261,6 +1310,7 @@ async function collect() {
     ).catch((err) => console.warn("Sealed notes unavailable:", err?.message));
     if (wallet.current?.address === r.destination) {
       const balance = await wallet.balance();
+      if (!local) remember({ address: r.destination, balance: String(balance), balanceAt: Date.now() });
       el("#follow").innerHTML =
         '<div class="step"><h3>Send from this wallet</h3><p class="helper">Available · ' +
         money(balance) +
@@ -1362,7 +1412,7 @@ async function collect() {
       : "Verify your number and collect into your own wallet.") +
     "</p>";
   if (!token) {
-    contents += verificationStep(r.verification, r.demo);
+    contents += verificationStep(r.verification, r.demo, r.channels);
   } else {
     contents +=
       '<div class="step"><p class="confirmed">' +
@@ -1402,6 +1452,17 @@ async function collect() {
     } finally {
       await collect();
     }
+  });
+  click("#getCodeWa", async () => {
+    try {
+      await invite("code", { via: "whatsapp" });
+    } finally {
+      await collect();
+    }
+  });
+  // After Telegram, come back to the page ready to type the code.
+  el("#getCodeTg")?.addEventListener("click", () => {
+    setTimeout(() => collect().catch(() => {}), 4000);
   });
   on("#verify", "submit", async () => {
     try {
@@ -1813,9 +1874,17 @@ start().catch((err) => {
       title(
         "You’re offline.",
         "Clainova needs a connection to send or collect, because every step is a transaction on QoreChain. Your wallet stays safe on this device. This page reloads by itself when you’re back online.",
-      ),
+      ) + offlineWallet(),
       "error",
     );
+    el("#copyOffline")?.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(remembered().address);
+        el("#copyOffline").textContent = "Copied";
+      } catch {
+        status("Copy unavailable. The address is shown above.");
+      }
+    });
     addEventListener("online", () => location.reload(), { once: true });
     return;
   }
