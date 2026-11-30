@@ -29,13 +29,13 @@ export function authority(seed) {
 // The verifier key in its own process: rust/verifier, which signs nothing but
 // V4 attestations for one escrow on one chain. The web server holds no seed and
 // can only ask for an attestation; it checks the bytes signed are its own.
-export async function remoteAuthority(url, token, contract, chainId) {
+export async function remoteAuthority(url, token, contract, chainId, where = "separate process (Rust)", timeoutMs = 10000) {
   const call = async (path, body) => {
     const res = await fetch(url + path, {
       method: body ? "POST" : "GET",
       headers: { authorization: "Bearer " + token, "content-type": "application/json" },
       body: body && JSON.stringify(body),
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     requireThat(res.ok, "The verifier refused (" + res.status + ").", 502);
     return res.json();
@@ -44,7 +44,7 @@ export async function remoteAuthority(url, token, contract, chainId) {
   const key = getBytes(publicKey);
   return {
     publicKey: hexlify(key),
-    where: "separate process (Rust)",
+    where,
     attest: async ({ id, destination, deadline, payload, phoneCommit }) => {
       const out = await call("/attest", { contract, chainId, id, destination, deadline: Number(deadline), ...(phoneCommit ? { phoneCommit } : {}) });
       requireThat(hexlify(getBytes(out.message)) === hexlify(getBytes(payload)), "The verifier signed different bytes.", 502);
