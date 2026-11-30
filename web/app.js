@@ -1677,12 +1677,12 @@ function tryDemo() {
 }
 // ------------------------------------------------------------ for judges
 // /judges: each claim Clainova makes, what backs it, and where to check it.
-// LIVE rows are read now (from this server's chain readers, Diana or GitHub);
-// RECORDED rows come from files in the repository, each with its command.
+// "Checked now" rows are read as the page loads (this server, Diana or GitHub);
+// "On file" rows come from records in the repository, each with its command.
 const REPO = "https://github.com/darkfallX/Clainova";
 async function judges() {
-  const intro = title("For judges.", "Every claim Clainova makes, what backs it, and how to check it yourself. LIVE means read just now; RECORDED means a file in the repository you can rerun.");
-  main(intro + '<p class="helper">Reading the live answers…</p>', "judges");
+  const intro = title("For judges.", "Every claim Clainova makes, what backs it, and how to check it yourself. “Checked now” is read from Diana or this server as the page loads; “On file” is a record in the repository with the command that rebuilds it.");
+  main(intro + '<p class="helper">Reading the answers…</p>', "judges");
   const [health, watch, bait, facts] = await Promise.all([
     api("/api/health").catch(() => null),
     api("/api/watch").catch(() => null),
@@ -1696,7 +1696,7 @@ async function judges() {
   const pq = rv?.sections?.["pqcVerify (0x0a01) against FIPS 204 cases"];
   const link = (href, text, external) => '<a href="' + esc(href) + '"' + (external ? ' target="_blank" rel="noreferrer"' : "") + ">" + text + "</a>";
   const row = (claim, live, evidence, check) =>
-    '<li class="judge-row"><div><span class="tag ' + (live ? "tag-live" : "tag-recorded") + '">' + (live ? "LIVE" : "RECORDED") + "</span><strong>" + claim + "</strong></div><p>" + evidence + '</p><p class="formnote">' + check + "</p></li>";
+    '<li class="judge-row"><div><span class="tag ' + (live ? "tag-live" : "tag-recorded") + '">' + (live ? "Checked now" : "On file") + "</span><strong>" + claim + "</strong></div><p>" + evidence + '</p><p class="formnote">' + check + "</p></li>";
   const second = health?.secondVerifier === "in-process" ? "in the web server’s own process" : health?.secondVerifier || "separately";
   const rows = [
     row("Pay someone by phone number before they have a wallet; they collect it on QoreChain in about two minutes.", true,
