@@ -20,8 +20,10 @@ interface IPocketKeys {
 ///           key, read from pqcKeyStatus (0x0a02) and checked with pqcVerify (0x0a01).
 ///           Anyone may submit it; the signature, not the sender, is the authority.
 ///           Each intent binds this chain, this pocket, a nonce and a deadline.
-///         - Spending stays under a daily limit. Lowering the limit is immediate,
-///           raising it takes 48 hours.
+///         - Spending stays under a daily limit. The owner's key alone can lower it.
+///           Raising it, or replacing the recovery key, also needs an attestation from the
+///           recovery key after a fresh phone check, so a stolen device key alone can never
+///           lift the limit: it can lose at most the limit each day.
 ///         - Lost device: the Clainova verifier, after checking the phone number again,
 ///           attests a new owner account. The move completes after 48 hours unless the
 ///           current owner's key vetoes it first, so a SIM swap alone can't take the pocket.
@@ -42,8 +44,6 @@ contract ClainovaPocket {
     uint64 public recoveryNonce;
     address public pendingOwner;
     uint64 public recoveryReadyAt;
-    uint128 public pendingLimit;
-    uint64 public limitReadyAt;
     bool private locked;
 
     uint256 public constant DELAY = 48 hours;
@@ -59,7 +59,7 @@ contract ClainovaPocket {
 
     event Initialized(address indexed owner, uint128 dailyLimit);
     event Sent(uint64 indexed nonce, address indexed to, uint128 amount);
-    event LimitChanged(uint128 limit, uint64 readyAt);
+    event LimitChanged(uint128 limit);
     event RecoveryKeyChanged(bytes32 keyHash);
     event RecoveryStarted(address indexed newOwner, uint64 readyAt);
     event RecoveryCancelled(address indexed newOwner);
@@ -97,7 +97,6 @@ contract ClainovaPocket {
     /// @notice Send fUSD with the owner's signature, within today's limit.
     function send(address to, uint128 amount, uint64 deadline, bytes calldata signature) external nonReentrant {
         _owner(signature, sendMessage(to, amount, nonce, deadline), deadline);
-        _applyLimit();
         uint64 today = uint64(block.timestamp / 1 days);
         if (today != day) {
             day = today;
@@ -110,37 +109,26 @@ contract ClainovaPocket {
         emit Sent(nonce - 1, to, amount);
     }
 
-    /// @notice Today's limit, counting a raise that has finished waiting.
-    function currentLimit() public view returns (uint128) {
-        return limitReadyAt != 0 && block.timestamp >= limitReadyAt ? pendingLimit : dailyLimit;
-    }
-
     function limitMessage(uint128 limit, uint64 intentNonce, uint64 deadline) public view returns (bytes memory) {
         return abi.encode(LIMIT, block.chainid, address(this), intentNonce, deadline, limit);
     }
 
-    /// @notice Lower the limit now, or raise it after 48 hours.
-    function setLimit(uint128 limit, uint64 deadline, bytes calldata signature) external nonReentrant {
-        _owner(signature, limitMessage(limit, nonce, deadline), deadline);
+    /// @notice Change the daily limit. Lowering it needs the owner's signature; raising it
+    ///         also needs the recovery key's attestation of the same bytes (pass empty
+    ///         `recoveryKey` and `attestation` when lowering).
+    function setLimit(
+        uint128 limit,
+        uint64 deadline,
+        bytes calldata signature,
+        bytes calldata recoveryKey,
+        bytes calldata attestation
+    ) external nonReentrant {
+        bytes memory signed = limitMessage(limit, nonce, deadline);
+        _owner(signature, signed, deadline);
         require(limit > 0, "Invalid limit");
-        _applyLimit();
-        if (limit <= dailyLimit) {
-            dailyLimit = limit;
-            pendingLimit = 0;
-            limitReadyAt = 0;
-        } else {
-            pendingLimit = limit;
-            limitReadyAt = uint64(block.timestamp + DELAY);
-        }
-        emit LimitChanged(limit, limitReadyAt);
-    }
-
-    function _applyLimit() private {
-        if (limitReadyAt != 0 && block.timestamp >= limitReadyAt) {
-            dailyLimit = pendingLimit;
-            pendingLimit = 0;
-            limitReadyAt = 0;
-        }
+        if (limit > dailyLimit) require(_recoveryAttested(recoveryKey, attestation, signed), "Invalid recovery attestation");
+        dailyLimit = limit;
+        emit LimitChanged(limit);
     }
 
     // ---------------------------------------------------------------- recovery
@@ -150,10 +138,20 @@ contract ClainovaPocket {
     }
 
     /// @notice Replace the key allowed to attest a recovery, for example after the
-    ///         Clainova verifier rotates.
-    function setRecoveryKey(bytes32 keyHash, uint64 deadline, bytes calldata signature) external nonReentrant {
-        _owner(signature, recoveryKeyMessage(keyHash, nonce, deadline), deadline);
+    ///         Clainova verifier rotates. Needs the owner's signature and the current
+    ///         recovery key's attestation of the same bytes.
+    function setRecoveryKey(
+        bytes32 keyHash,
+        uint64 deadline,
+        bytes calldata signature,
+        bytes calldata recoveryKey,
+        bytes calldata attestation
+    ) external nonReentrant {
+        bytes memory signed = recoveryKeyMessage(keyHash, nonce, deadline);
+        _owner(signature, signed, deadline);
         require(keyHash != bytes32(0), "Invalid key");
+        bool attested = _recoveryAttested(recoveryKey, attestation, signed);
+        require(attested, "Invalid recovery attestation");
         recoveryKeyHash = keyHash;
         emit RecoveryKeyChanged(keyHash);
     }
@@ -171,8 +169,7 @@ contract ClainovaPocket {
         require(block.timestamp <= deadline, "Signature expired");
         require(newOwner != address(0) && newOwner != owner, "Invalid owner");
         require(
-            keccak256(recoveryKey) == recoveryKeyHash && attestation.length == SIGNATURE &&
-                PQ.pqcVerify(recoveryKey, attestation, recoverMessage(newOwner, recoveryNonce, deadline)),
+            _recoveryAttested(recoveryKey, attestation, recoverMessage(newOwner, recoveryNonce, deadline)),
             "Invalid recovery attestation"
         );
         recoveryNonce++;
@@ -205,9 +202,6 @@ contract ClainovaPocket {
         owner = next;
         pendingOwner = address(0);
         recoveryReadyAt = 0;
-        // A raise queued under the old key is dropped.
-        pendingLimit = 0;
-        limitReadyAt = 0;
     }
 
     // ---------------------------------------------------------------- signatures
@@ -233,6 +227,16 @@ contract ClainovaPocket {
         bool proven;
         (active, algorithm, key, proven) = REGISTRY.pqcKeyStatus(account);
         require(active && algorithm == 1 && proven, "Register a possession-proven ML-DSA key");
+    }
+
+    /// @dev The recovery key, given in full and matching the stored hash, signed `signed`.
+    function _recoveryAttested(bytes calldata recoveryKey, bytes calldata attestation, bytes memory signed)
+        private
+        view
+        returns (bool)
+    {
+        return keccak256(recoveryKey) == recoveryKeyHash && attestation.length == SIGNATURE &&
+            PQ.pqcVerify(recoveryKey, attestation, signed);
     }
 
     function _owner(bytes calldata signature, bytes memory signed, uint64 deadline) private {
