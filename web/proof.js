@@ -1,13 +1,39 @@
 import { Contract, Interface, JsonRpcProvider, Wallet, decodeBase64, getBytes, hexlify, keccak256 } from "ethers";
 import { qorAddress } from "./native.js";
 import { wasmVerify } from "./wasm-verify.js";
+import { inspectTransaction } from "@qorechain/qoresign/network";
 // Asks Diana's post-quantum precompiles about one collected payment, from the
 // visitor's own browser. Every call is read-only.
 const RPC = "https://evm-testnet.qore.host";
+const REST = "https://api-testnet.qore.host";
+// QoreSign's inspectTransaction grades a committed transaction the way the
+// QoreChain explorer does, and checks its ML-DSA-87 layer against the key the
+// signer has registered now. The contrast is this V5 escrow's own deployment,
+// an ordinary EVM-lane transaction.
+const CONTRAST = "4B0C827E4A2C4B3F6821C69EA77DC1CDBBFB0D43F6217B7AAACBEB5DE8614A10";
+async function nativeHash(hash) {
+  if (!hash.startsWith("0x")) return hash;
+  const q = encodeURIComponent("ethereum_tx.ethereumTxHash='" + hash + "'");
+  const j = await (await fetch(REST + "/cosmos/tx/v1beta1/txs?query=" + q)).json();
+  return j.tx_responses?.[0]?.txhash || null;
+}
+async function grade(hash) {
+  const txhash = hash && (await nativeHash(hash));
+  if (!txhash) return null;
+  return inspectTransaction({ rest: REST, txhash, chainId: "qorechain-diana" });
+}
+const gradeText = (g) =>
+  !g
+    ? "Not found"
+    : g.tier === "pqc"
+      ? g.pqLayer.verified
+        ? "PQC: ML-DSA-87 layer verified against the signer’s key"
+        : "PQC layer present, not verified: " + (g.pqLayer.reason || "key changed since")
+      : { enrollment: "Enrollment: registers a key, classical by design", shake: "Native lane without the ML-DSA-87 layer", classical: "Classical: secp256k1 only" }[g.tier];
 const claimV3 = new Interface(["function claim(bytes32 id,uint64 deadline,bytes signature)"]);
 const claimV4 = new Interface(["function claim(bytes32 id,uint64 deadline,bytes32 secret,bytes[] attestations,bytes recipientSignature)"]);
 const claimV5 = new Interface(["function claim(bytes32 id,uint64 deadline,bytes32 secret,bytes[] attestations,bytes recipientSignature,address payTo)"]);
-export async function askDiana(cfg, api, hash) {
+export async function askDiana(cfg, api, hash, { funding } = {}) {
   const rpc = new JsonRpcProvider(RPC, 9800, { staticNetwork: true });
   const v4 = (cfg.version || 3) >= 4,
     v5 = (cfg.version || 3) >= 5,
@@ -107,9 +133,17 @@ export async function askDiana(cfg, api, hash) {
         extra.push(["The second verifier’s signature (another process)", answer(second), second]);
       }
     }
+    // QoreChain's own classification of this payment's transactions.
+    const [collected, funded, contrast] = await Promise.all([grade(hash), grade(funding), grade(CONTRAST)].map((p) => p.catch(() => null)));
+    const graded = [
+      ["QoreSign’s grade of the collection", gradeText(collected), collected?.tier === "pqc" && collected.pqLayer.verified === true],
+      ...(funding ? [["QoreSign’s grade of the funding", gradeText(funded), funded?.tier === "pqc" && funded.pqLayer.verified === true]] : []),
+      ["For contrast: an ordinary EVM transaction", contrast ? gradeText(contrast) : "Not found", contrast?.tier === "classical"],
+    ];
     return {
       block,
       rows: [
+        ...graded,
         ...extra,
         ["The signature that released this payment", answer(valid), valid],
         ["The same signature, one bit changed", answer(tampered), !tampered],
