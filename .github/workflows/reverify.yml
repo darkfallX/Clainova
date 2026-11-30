@@ -1,0 +1,23 @@
+# Re-checks every Clainova claim against Diana once a day, in public:
+# every recorded transaction, the deployed code against the source, the live
+# escrow's accounting and keys, pqcVerify against FIPS 204 cases, the bait
+# wallets and the attack log. Read-only, no secrets.
+name: Re-check on Diana
+on:
+  schedule:
+    - cron: "40 6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reverify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node scripts/reverify.mjs
