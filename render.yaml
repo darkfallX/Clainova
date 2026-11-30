@@ -42,7 +42,7 @@ services:
       - key: RPC_URL
         value: https://evm-testnet.qore.host
       - key: ESCROW_ADDRESS
-        value: "0x014f92c539d57D36d7F3676a93354EB5670B934B"
+        value: "0x75f547c3997A4E0Ae4c84BcaC8bC31eA50E72CAc"
       - key: ORGANISER_NAME
         value: Clainova test team
       - key: SMS_PROVIDER
@@ -52,6 +52,8 @@ services:
       - key: DATA_KEY
         sync: false
       - key: VERIFIER_SEED
+        sync: false
+      - key: VERIFIER_SEED_2
         sync: false
       - key: OPERATOR_PASSWORD
         sync: false
