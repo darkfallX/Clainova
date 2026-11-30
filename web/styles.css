@@ -1833,3 +1833,13 @@ dialog[open]::backdrop {
   font: inherit;
   text-align: right;
 }
+
+/* Public attack log on /try/steal: the running total across server restarts. */
+.log-total {
+  border-top: 1px solid var(--rule);
+  margin-top: 18px;
+  padding-top: 14px;
+}
+.log-total strong {
+  color: var(--green);
+}
