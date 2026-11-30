@@ -2211,7 +2211,8 @@ async function steal() {
         const r = await api("/api/bait/probe", { kind });
         out.innerHTML =
           '<span class="' + (r.refused ? "pq-ok" : "pq-bad") + '">' + (r.refused ? "Refused" : "Accepted") + "</span> · " + esc(r.reason) +
-          (r.control ? "<br>The same signature without the flipped bit: " + esc(r.control) : "");
+          (r.control ? "<br>The same signature without the flipped bit: " + esc(r.control) : "") +
+          (r.also ? "<br>" + esc(r.also) : "");
       });
     v.wallets.forEach((w, i) =>
       click("#copy" + i, async () => {
