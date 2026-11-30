@@ -1818,3 +1818,9 @@ dialog[open]::backdrop {
   font: inherit;
   font-size: 14px;
 }
+@media (max-width: 520px) {
+  /* One header row on phones: the language menu replaces the network badge. */
+  .bar:has(.lang) .network {
+    display: none;
+  }
+}
