@@ -1731,7 +1731,7 @@ async function judges() {
       rv ? "Last full re-check " + esc(new Date(rv.at).toLocaleDateString("en", { dateStyle: "medium" })) + ": " + rv.passed + " checks passed, " + rv.failed + " failed, including every deployed contract against a fresh build of its source." : "Every deployed contract is rebuilt from source and compared.",
       "<code>node scripts/reverify.mjs</code> · runs daily in " + link(REPO + "/actions/workflows/reverify.yml", "GitHub Actions", true)),
     row("Six QCAI audits, every finding answered.", false, "65, 85, 75, 75 and 72 out of 100 for the escrow from v1 to V5, and 75 for the Vault, with the fix or the reason for each finding.", link(REPO + "/blob/main/docs/AUDIT.md", "docs/AUDIT.md", true)),
-    row("Tested as if money depends on it.", false, "298 Hardhat contract tests with real ML-DSA-87 signatures; 107 deliberately broken contracts all fail them; Foundry fuzz and invariant tests; SMTChecker and Halmos proofs.", link(REPO + "#validate", "How to run them", true)),
+    row("Tested as if money depends on it.", false, "298 Hardhat contract tests with real ML-DSA-87 signatures; 107 deliberately broken contracts all fail them; Foundry fuzz and invariant tests; SMTChecker and Halmos proofs.", link(REPO + "/blob/main/docs/TECHNICAL.md#validate", "How to run them", true)),
     row("Real people used it, and the numbers are honest.", false, "An outside test with real SMS on real phones; who collected and who did not is rebuilt from Diana alone.", link("/pilot", "The outside test")),
   ];
   main(
