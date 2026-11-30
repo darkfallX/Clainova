@@ -517,6 +517,27 @@ const EVM_GAS = { claim: 600000n, claimV4: 1300000n, fund: 150000n, transfer: 80
       });
       return envelopeToText(envelope);
     },
+    // A copy only this wallet can open: its own ML-KEM-1024 key, nobody else's.
+    sealForMe(text) {
+      return envelopeToText(
+        sealEnvelope({
+          ...NOTE,
+          purpose: "clainova-payout-v1",
+          recipients: [{ mlkemPublicKey: ownSealKeys().mlkemPublicKey }],
+          plaintext: new TextEncoder().encode(text),
+          mode: "mlkem",
+        }),
+      );
+    },
+    openForMe(text) {
+      try {
+        return new TextDecoder().decode(
+          openEnvelope({ ...NOTE, purpose: "clainova-payout-v1", envelope: envelopeFromText(text), keys: ownSealKeys() }),
+        );
+      } catch {
+        return null;
+      }
+    },
     openNote(text) {
       try {
         return new TextDecoder().decode(
