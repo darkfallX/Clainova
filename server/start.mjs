@@ -134,7 +134,7 @@ const app = service({
   },
 });
 // Public bait wallets for /try/steal, attacked every hour on the live network.
-const bait = !local && app.demo ? createBait() : null;
+const bait = !local && app.demo ? createBait(env.ATTACK_LOG_URL ? { logUrl: env.ATTACK_LOG_URL } : {}) : null;
 // Read-only attacks on the escrow's own checks, using a published wallet that
 // has a proven ML-DSA-87 key.
 const probes =
