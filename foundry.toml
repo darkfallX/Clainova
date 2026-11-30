@@ -1,0 +1,24 @@
+# Foundry suite with real ML-DSA-87 signatures (tests/foundry). The contract
+# tests in tests/contract run on Hardhat; these add fuzzing and invariants.
+#   forge test
+[profile.default]
+src = "contracts"
+test = "tests/foundry"
+libs = []
+out = "artifacts/foundry"
+cache_path = "cache/foundry"
+solc_version = "0.8.28"
+evm_version = "paris"
+optimizer = true
+optimizer_runs = 200
+# The pqcVerify double asks @qorechain/pqc (tests/foundry/pqc.mjs) through vm.ffi.
+ffi = true
+
+[fuzz]
+runs = 256
+seed = "0x2026"
+
+[invariant]
+runs = 32
+depth = 25
+fail_on_revert = true
