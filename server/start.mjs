@@ -166,6 +166,27 @@ const assistants =
 // Watchtower: every hour, check on Diana that the escrow holds every open payment.
 const deployedAt = live && DEPLOYED_AT[String(env.ESCROW_ADDRESS || "").toLowerCase()];
 const watch = deployedAt ? createWatch({ escrow: live.escrow, rpc: live.rpc, fromBlock: deployedAt }) : null;
+// /judges reads two outside files; keep each for ten minutes.
+const fetched = new Map();
+async function outside(url) {
+  const hit = fetched.get(url);
+  if (hit && Date.now() - hit.at < 600000) return hit.value;
+  const value = await fetch(url, { signal: AbortSignal.timeout(10000) })
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => hit?.value ?? null);
+  fetched.set(url, { at: Date.now(), value });
+  return value;
+}
+async function judgeFacts() {
+  const [reverify, cosigner] = await Promise.all([
+    outside("https://raw.githubusercontent.com/darkfallX/Clainova/main/submission/reverify.json"),
+    env.COSIGNER_URL ? outside(env.COSIGNER_URL.replace(/\/$/, "") + "/log") : null,
+  ]);
+  return {
+    reverify: reverify && { at: reverify.at, passed: reverify.passed, failed: reverify.failed, transactions: reverify.transactions, sections: reverify.sections },
+    cosigner: cosigner && { since: cosigner.since, attestations: cosigner.attestations?.length ?? 0 },
+  };
+}
 // Payout proof: each organiser's payments as Diana records them (V5 phone commitments).
 const payout = deployedAt && app.version >= 5 ? createPayoutProof({ escrow: env.ESCROW_ADDRESS, rpc: live.rpc, fromBlock: deployedAt }) : null;
 // Sign In With QoreChain: how a funding account reaches its own phone salts.
@@ -338,7 +359,7 @@ async function handle(req, res) {
       return;
     }
     const page =
-      ["/", "/try", "/try/send", "/try/steal", "/pilot", "/ledger", "/assist", "/privacy", "/terms"].includes(pathname) ||
+      ["/", "/try", "/try/send", "/try/steal", "/judges", "/pilot", "/ledger", "/assist", "/privacy", "/terms"].includes(pathname) ||
       /^\/c\/[\da-f]{64}\.[\da-f]{64}$/.test(pathname) ||
       /^\/proof\/0x[0-9a-fA-F]{40}$/.test(pathname);
     // Split bundles have hashed names that change with every build.
@@ -530,6 +551,11 @@ async function handle(req, res) {
     requireThat(/^0x[0-9a-fA-F]{40}$/.test(parts[2] || ""), "Give a 0x address.");
     requireThat(store.limit("proof:" + store.sign(clientAddress(req)), 120, 3600, now()), "Too many requests. Try again in a while.", 429);
     data = await payout.ledger(parts[2]);
+  } else if (route === "GET /api/judges") {
+    // For /judges: the latest full re-check (committed to the repository) and
+    // the second verifier's public log, fetched here so the page's connection
+    // policy stays limited to this site and Diana.
+    data = await judgeFacts();
   } else if (route === "GET /api/bait") {
     requireThat(bait, "Page unavailable.", 404);
     data = await bait.view();
