@@ -354,7 +354,7 @@ async function counter() {
         </div>
         <button class="primary wide">Continue <span class="arrow" aria-hidden="true">→</span></button>
       </form>
-      <p class="formnote">Your recipient can create a wallet when they collect.${demoSend ? "" : ' <button type="button" class="linkish" id="bulkOpen">Pay several people</button>'}</p>
+      <p class="formnote">Your recipient can create a wallet when they collect.${demoSend ? "" : ' <button type="button" class="linkish" id="bulkOpen">Pay several people</button>' + (local ? "" : ' · <button type="button" class="linkish" id="assistOpen">Assistants</button>')}</p>
     </section>
     <section id="amountPanel" hidden>
       <div class="intro"><h1>How much?</h1></div>
@@ -464,6 +464,68 @@ async function counter() {
   // Bulk payouts: paste a list, check it, fund everyone in one transaction (V4
   // fundMany), then one text per person.
   click("#bulkOpen", () => bulkPayouts());
+  click("#assistOpen", () => assistantsPanel());
+  // Assistant keys: someone else pays from this wallet, within a daily limit
+  // QoreChain enforces, until the key expires or is revoked.
+  async function assistantsPanel(note = "") {
+    if (!wallet.current) {
+      modal("Assistants", '<p class="helper">Open your organiser wallet to manage assistant keys.</p>' + walletBox());
+      bindWallet(() => assistantsPanel());
+      return;
+    }
+    const keys = await wallet.assistants();
+    const nowS = Date.now() / 1000;
+    const live = (k) => !k.revoked && Number(k.expiry_unix) > nowS;
+    modal(
+      "Assistants",
+      '<p class="helper">Give someone a key that pays people from this wallet, up to a daily limit QoreChain enforces, until it expires. You can revoke it at any time. Creating a key also approves the escrow for the daily limit times the days it is valid: that is the most it can ever pay. All assistant keys share one daily limit, and each new key sets it. The key itself is a classical one (QoreChain links only those), so the limit and the expiry are what bound it.</p>' +
+        note +
+        (keys.length
+          ? '<ol class="notes">' +
+            keys
+              .map(
+                (k, i) =>
+                  "<li><strong>" + esc(k.label || "Assistant") + " · " +
+                  (k.revoked ? "revoked" : live(k) ? "active until " + new Date(Number(k.expiry_unix) * 1000).toLocaleDateString("en", { dateStyle: "medium" }) : "expired") +
+                  "</strong><span>0x" + esc(k.pubkey_hex.slice(0, 6)) + "…" + esc(k.pubkey_hex.slice(-4)) + "</span>" +
+                  (live(k) ? action("revoke" + i, "Revoke") : "") +
+                  "</li>",
+              )
+              .join("") +
+            "</ol>"
+          : "") +
+        '<form id="assistantForm" class="formstack"><div class="field"><label for="asName">Assistant’s name</label><input id="asName" maxlength="40" required placeholder="Gate desk"></div><div class="field"><label for="asCap">Daily limit</label><div class="group"><input id="asCap" inputmode="decimal" required value="20"><span class="unit">test fUSD</span></div></div><div class="field"><label for="asDays">Valid for</label><select id="asDays"><option value="1">1 day</option><option value="7" selected>7 days</option><option value="30">30 days</option></select></div><button class="primary">Create assistant link</button></form>',
+    );
+    keys.forEach((k, i) =>
+      click("#revoke" + i, async () => {
+        await wallet.revokeAssistant("0x" + k.pubkey_hex);
+        await assistantsPanel('<p class="notice">Revoked on QoreChain. That assistant link stops working now.</p>');
+      }),
+    );
+    on("#assistantForm", "submit", async () => {
+      const name = el("#asName").value.trim().slice(0, 40);
+      const capText = el("#asCap").value.trim();
+      if (!name) throw Error("Give the assistant a name.");
+      if (!/^\d{1,3}(\.\d{1,6})?$/.test(capText) || Number(capText) <= 0 || Number(capText) > 100)
+        throw Error("Choose a daily limit from 0.000001 to 100 test fUSD.");
+      const r = await wallet.linkAssistant({ label: name, cap: BigInt(Math.round(Number(capText) * 1e6)), days: Number(el("#asDays").value) });
+      const { pass } = await api("/api/assistants", { account: r.account, assistant: r.address });
+      status("");
+      const url = location.origin + "/assist#k=" + r.privateKey.slice(2) + "&p=" + encodeURIComponent(pass) + "&a=" + r.account;
+      modal(
+        "Assistant link",
+        "<p>Send this link privately to " + esc(name) + ". Whoever has it can pay up to " + esc(capText) +
+          " test fUSD a day from your wallet until you revoke it or it expires. It isn’t shown again.</p>" +
+          '<p class="code assist-link" id="assistLink">' + esc(url) + "</p>" +
+          '<div class="actions">' + action("copyAssist", "Copy link", true) + action("assistDone", "Done") + "</div>",
+      );
+      click("#copyAssist", async () => {
+        await navigator.clipboard.writeText(url);
+        status("Link copied.", 3000);
+      });
+      click("#assistDone", () => assistantsPanel());
+    });
+  }
   function bulkPayouts(text = "") {
     modal(
       "Pay several people",
@@ -1372,6 +1434,81 @@ function tryDemo() {
     location.href = "/c/" + link;
   });
 }
+// The assistant's page: pay by text from the organiser's wallet, within the
+// daily limit QoreChain enforces for this assistant key.
+const ASSIST = "clainova.assistant";
+async function assist() {
+  el(".bar nav").hidden = true;
+  const fromLink = new URLSearchParams(location.hash.slice(1));
+  if (fromLink.get("k")) {
+    try {
+      localStorage.setItem(ASSIST, JSON.stringify({ k: fromLink.get("k"), p: fromLink.get("p"), a: fromLink.get("a") }));
+    } catch {}
+    history.replaceState(null, "", "/assist");
+  }
+  let saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(ASSIST) || "null");
+  } catch {}
+  if (!saved?.k)
+    return main(
+      title("Assistant", "Open the assistant link your organiser sent you. It lets you pay people from the organiser’s wallet, up to a daily limit."),
+      "assist",
+    );
+  const [{ Wallet, getBytes }, tools] = await Promise.all([import("ethers"), import("./assistant.js")]);
+  const key = new Wallet("0x" + saved.k.replace(/^0x/, ""));
+  const who = { pass: saved.p, account: saved.a, assistant: key.address };
+  const s = await api("/api/assist/status", who);
+  const sent = [];
+  function draw() {
+    main(
+      title("Pay by text.", "You pay on behalf of the organiser, from their wallet. QoreChain refuses any payment over the daily limit.") +
+        summary([
+          ["Organiser wallet", short(s.account)],
+          ["Daily limit", money(s.cap) + " test fUSD"],
+          ...(s.budget != null ? [["Left in the organiser’s budget", money(s.budget) + " test fUSD"]] : []),
+          ["Key valid until", new Date(s.expiry * 1000).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" })],
+          ...(s.label ? [["Key name", s.label]] : []),
+        ]) +
+        '<form id="assistForm" class="formstack copy" novalidate><div class="field"><label for="aPhone">Recipient mobile number</label><input id="aPhone" type="tel" required autocomplete="off" placeholder="+234 801 234 5678" aria-describedby="aPhoneHelp"><span class="helper" id="aPhoneHelp">Include the country code, starting with +.</span></div><div class="field"><label for="aAmount">Amount</label><div class="group"><input id="aAmount" required inputmode="decimal" maxlength="12" placeholder="0.00"><span class="unit">test fUSD</span></div></div><div class="field"><label for="aNote">Note <span class="optional">(optional)</span></label><input id="aNote" maxlength="80"></div><button class="primary wide">Pay and send the text</button></form>' +
+        (sent.length
+          ? '<section class="step"><h3>Paid from this device</h3><ol class="notes">' +
+            sent.map((x) => "<li><strong>" + esc(x.phone) + " · " + esc(x.amount) + " test fUSD</strong><span>" + esc(x.when) + "</span></li>").join("") +
+            "</ol></section>"
+          : "") +
+        '<p class="formnote">Anyone with this device and link can pay up to the limit. <button type="button" class="linkish" id="forget">Remove the key from this device</button></p>',
+      "assist",
+    );
+    click("#forget", async () => {
+      localStorage.removeItem(ASSIST);
+      location.reload();
+    });
+    on("#assistForm", "submit", async () => {
+      const entered = el("#aPhone").value.replace(/[\s()-]/g, "");
+      const amount = el("#aAmount").value.trim();
+      const { parsePhoneNumberFromString } = await import("libphonenumber-js/mobile");
+      const parsed = parsePhoneNumberFromString(entered);
+      if (!parsed?.isValid()) throw Error("Enter a mobile number with its country code, such as +234 801 234 5678.");
+      if (!/^\d{1,5}(\.\d{1,6})?$/.test(amount) || Number(amount) <= 0) throw Error("Enter an amount such as 5 or 2.5.");
+      status("Creating the invitation…");
+      const { row, nonce } = await api("/api/assist/payments", {
+        ...who,
+        payment: { phone: parsed.number, amount, note: el("#aNote").value, seconds: 604800, requestKey: crypto.randomUUID() },
+      });
+      status("Signing with the assistant key…");
+      const data = tools.fundData({ salt: row.salt, amount: BigInt(row.amount), expiry: BigInt(row.expiry), secretCommit: row.secretCommit });
+      const digest = tools.evmDigest({ account: who.account, assistant: who.assistant, to: cfg.contract, data, nonce: BigInt(nonce) });
+      const signature = await key.signMessage(getBytes(digest));
+      status("Paying from the organiser’s wallet on QoreChain…");
+      await api("/api/assist/fund", { ...who, id: row.id, nonce, signature });
+      sent.unshift({ phone: parsed.number, amount, when: new Date().toLocaleTimeString() });
+      Object.assign(s, await api("/api/assist/status", who));
+      draw();
+      status("Paid. " + parsed.number + " gets a text to collect " + amount + " test fUSD.", 9000);
+    });
+  }
+  draw();
+}
 // Real people, real texts: the outside test, read from the record that
 // scripts/pilot-report.mjs rebuilt from Diana. No phone numbers.
 async function pilot() {
@@ -1569,6 +1706,7 @@ async function start() {
   if (currentPath === "/try") return tryDemo();
   if (currentPath === "/try/steal") return steal();
   if (currentPath === "/pilot") return pilot();
+  if (currentPath === "/assist") return assist();
   if (link) return collect();
   if (currentPath === "/ledger") return ledger();
   if (currentPath === "/privacy" || currentPath === "/terms") return legal();
