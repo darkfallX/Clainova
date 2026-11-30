@@ -1795,3 +1795,13 @@ dialog[open]::backdrop {
 #codeForm {
   margin-top: 14px;
 }
+
+/* The assistant link: one secret to copy, set apart from the text. */
+.assist-link {
+  margin: 12px 0 16px;
+  padding: 10px 12px;
+  border: 1px dashed var(--field);
+  border-radius: var(--radius);
+  background: var(--paper);
+  user-select: all;
+}
