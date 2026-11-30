@@ -53,6 +53,10 @@ const WORDS = {
   "Verification code": ["Code de vérification", "Msimbo wa uthibitisho", "Lambar tabbatarwa", "Kóòdù ìjẹ́rìísí"],
   "Verify code": ["Vérifier le code", "Thibitisha msimbo", "Tabbatar da lambar", "Jẹ́rìísí kóòdù"],
   "Request another code": ["Demander un autre code", "Omba msimbo mwingine", "Nemi wata lambar sirri", "Béèrè kóòdù mìíràn"],
+  "Your wallet on this device": ["Votre portefeuille sur cet appareil", "Pochi yako kwenye kifaa hiki", "Walat ɗinka a wannan na'ura", "Àpamọ́wọ́ rẹ lórí ẹ̀rọ yìí"],
+  "Copy address": ["Copier l’adresse", "Nakili anwani", "Kwafi adireshi", "Daakọ àdírẹ́sì"],
+  "Send it by WhatsApp": ["L’envoyer par WhatsApp", "Itume kwa WhatsApp", "Aiko ta WhatsApp", "Fi ránṣẹ́ lórí WhatsApp"],
+  "Get it on Telegram": ["Le recevoir sur Telegram", "Ipate kwenye Telegram", "Karɓe ta Telegram", "Gbà á lórí Telegram"],
   "Get verification code": ["Obtenir le code", "Pata msimbo wa uthibitisho", "Karɓi lambar tabbatarwa", "Gba kóòdù ìjẹ́rìísí"],
   "Your code expired. Request a new one to continue.": [
     "Votre code a expiré. Demandez-en un nouveau pour continuer.",
