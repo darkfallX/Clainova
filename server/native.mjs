@@ -2,6 +2,8 @@ import { requireThat } from "./common.mjs";
 import { TxBody, TxRaw } from "cosmjs-types/cosmos/tx/v1beta1/tx.js";
 import { BinaryReader } from "cosmjs-types/binary.js";
 import { Interface, getAddress } from "ethers";
+import { evmAddress } from "../web/native.js";
+import { POCKET_FACTORY, pocketFor, factoryCalls, pocketCalls } from "../web/pocket.js";
 const root = "https://api-testnet.qore.host";
 // Shared by the recipient proxy below and the server's own gas sponsor.
 export const broadcast = (raw) =>
@@ -96,6 +98,16 @@ export async function nativeRequest(action, value, body, method, contracts = {})
         value,
     );
   }
+  // A quote for collecting QOR or fETH as fUSD: "qor-<uqor>" or "feth-<wei>".
+  if (action === "stable" && method === "GET") {
+    const m = /^(qor|feth)-([1-9][0-9]{0,24})$/.exec(String(value));
+    requireThat(m, "Invalid swap amount.");
+    const route = STABLE[m[1]];
+    return request(
+      "quote",
+      "/qorechain/amm/v1/quote/exact_in?pool_id=" + route.pool + "&denom_in=" + route.denomIn + "&amount_in=" + m[2],
+    );
+  }
   requireThat(
     method === "GET" &&
       action !== "receipt" &&
@@ -119,6 +131,14 @@ const escrowAbi = new Interface([
   "function claim(bytes32,uint64,bytes32,bytes[],bytes)",
   "function fundMany((bytes32,uint128,uint64,bytes32)[])",
   "function refund(bytes32)",
+  // V5: an asset in front of each deposit, a payout address on the claim, a
+  // withdrawal for streams, and native QOR booked from a send in the same tx.
+  "function fund(address,(bytes32,uint128,uint64,uint32,bytes32,bytes32))",
+  "function fundMany(address,(bytes32,uint128,uint64,uint32,bytes32,bytes32)[])",
+  "function fundSent((bytes32,uint128,uint64,uint32,bytes32,bytes32))",
+  "function claim(bytes32,uint64,bytes32,bytes[],bytes,address)",
+  "function withdraw(bytes32)",
+  "function redirect(bytes32,address)",
 ]);
 const selector = (abi, signature) => abi.getFunction(signature).selector;
 const CLAIM_OR_FUND = [
@@ -127,7 +147,13 @@ const CLAIM_OR_FUND = [
   selector(escrowAbi, "claim(bytes32,uint64,bytes)"),
   selector(escrowAbi, "claim(bytes32,uint64,bytes32,bytes[],bytes)"),
   selector(tokenAbi, "approve(address,uint256)"),
+  selector(escrowAbi, "fund(address,(bytes32,uint128,uint64,uint32,bytes32,bytes32))"),
+  selector(escrowAbi, "claim(bytes32,uint64,bytes32,bytes[],bytes,address)"),
+  selector(escrowAbi, "fundMany(address,(bytes32,uint128,uint64,uint32,bytes32,bytes32)[])"),
 ];
+const CLAIMS = [CLAIM_OR_FUND[2], CLAIM_OR_FUND[3], CLAIM_OR_FUND[6]];
+// Creating the recipient's own Pocket may ride along with a V5 claim into it.
+CLAIM_OR_FUND.push(factoryCalls.getFunction("create").selector);
 export function decodeCrossVm(bytes) {
   const reader = new BinaryReader(bytes),
     msg = { funds: 0, async: false };
@@ -162,8 +188,91 @@ export function allowedTransaction(messages, contracts = {}) {
     allowedCalls(messages, contracts) ||
     allowedSwap(messages, contracts) ||
     allowedAssistant(messages, contracts) ||
-    allowedClaimWithSwap(messages, contracts)
+    allowedClaimWithSwap(messages, contracts) ||
+    allowedClaimToStable(messages, contracts)
   );
+}
+// Collect as stable money (V5): this app's claim, then a swap of QOR (pool 2)
+// or fETH (pool 3, after converting it to the bank coin) into fUSD, then the
+// fUSD coin converted back to the account's own ERC-20, at most what the swap
+// guarantees. One account, nothing else.
+const STABLE = {
+  qor: { pool: 2n, denomIn: "uqor" },
+  feth: { pool: 3n, denomIn: "erc20:0x02292293c13880a26242690eb70a0e42B8E91c28", token: "0x02292293c13880a26242690eb70a0e42B8E91c28" },
+};
+export function decodeSwap(bytes) {
+  const reader = new BinaryReader(bytes),
+    msg = {};
+  while (reader.pos < reader.len) {
+    const tag = reader.uint32(),
+      field = tag >>> 3;
+    if (field === 1) msg.sender = reader.string();
+    else if (field === 2) msg.pool = BigInt(reader.uint64().toString());
+    else if (field === 3) {
+      const coin = new BinaryReader(reader.bytes());
+      while (coin.pos < coin.len) {
+        const t = coin.uint32();
+        if (t >>> 3 === 1) msg.denomIn = coin.string();
+        else if (t >>> 3 === 2) msg.amountIn = coin.string();
+        else coin.skipType(t & 7);
+      }
+    } else if (field === 4) msg.denomOut = reader.string();
+    else if (field === 5) msg.minOut = reader.string();
+    else reader.skipType(tag & 7);
+  }
+  return msg;
+}
+export function allowedClaimToStable(messages, contracts = {}) {
+  if (!contracts.escrowAccount || messages.length < 3) return false;
+  try {
+    const swapAt = messages.findIndex((m) => m.typeUrl === "/qorechain.amm.v1.MsgSwapExactIn");
+    if (swapAt < 1 || swapAt !== messages.length - 2) return false;
+    const swap = decodeSwap(messages[swapAt].value);
+    const route = Object.values(STABLE).find((r) => r.pool === swap.pool && r.denomIn === swap.denomIn);
+    if (!route) return false;
+    const before = messages.slice(0, swapAt);
+    let head = before;
+    if (route.token) {
+      // fETH first becomes the bank coin, exactly the amount swapped.
+      const convert = before.at(-1);
+      if (convert?.typeUrl !== "/cosmos.evm.erc20.v1.MsgConvertERC20") return false;
+      const c = Object.fromEntries(Object.entries(fieldsOf(convert.value)).map(([k, v]) => [k, Buffer.from(v).toString("utf8")]));
+      if (getAddress(c[1]) !== getAddress(route.token) || c[2] !== swap.amountIn || c[3] !== swap.sender || c[4] !== swap.sender) return false;
+      head = before.slice(0, -1);
+    }
+    if (!allowedCalls(head, contracts)) return false;
+    const calls = head.filter((m) => m.typeUrl === CROSS_VM).map((m) => decodeCrossVm(m.value));
+    const claim =
+      calls.length === 1 &&
+      getAddress(calls[0].target) === getAddress(contracts.escrow) &&
+      CLAIMS.includes("0x" + Buffer.from(calls[0].payload).toString("hex").slice(0, 8));
+    // The fUSD coin back to the ERC-20, into the account's own 0x address.
+    const back = messages.at(-1);
+    if (back.typeUrl !== "/cosmos.evm.erc20.v1.MsgConvertCoin") return false;
+    const f = fieldsOf(back.value);
+    const coin = new BinaryReader(f[1]);
+    const out = {};
+    while (coin.pos < coin.len) {
+      const t = coin.uint32();
+      if (t >>> 3 === 1) out.denom = coin.string();
+      else if (t >>> 3 === 2) out.amount = coin.string();
+      else coin.skipType(t & 7);
+    }
+    const receiver = Buffer.from(f[2]).toString("utf8"),
+      sender = Buffer.from(f[3]).toString("utf8");
+    return (
+      claim &&
+      swap.sender === calls[0].sender &&
+      swap.denomOut === "erc20:" + contracts.token &&
+      /^[1-9][0-9]*$/.test(swap.minOut || "") &&
+      out.denom === swap.denomOut &&
+      BigInt(out.amount) <= BigInt(swap.minOut) &&
+      sender === swap.sender &&
+      getAddress(receiver) === getAddress(evmAddress(sender))
+    );
+  } catch {
+    return false;
+  }
 }
 // A claim that keeps a little of the payment as QOR for fees: this app's claim
 // (with its optional encryption-key registration), then exactly the fee swap,
@@ -175,7 +284,7 @@ export function allowedClaimWithSwap(messages, contracts = {}) {
   if (!allowedCalls(head, contracts) || !allowedSwap(swap, contracts)) return false;
   try {
     const calls = head.filter((m) => m.typeUrl === CROSS_VM).map((m) => decodeCrossVm(m.value));
-    const claim = calls.length === 1 && getAddress(calls[0].target) === getAddress(contracts.escrow) && [CLAIM_OR_FUND[2], CLAIM_OR_FUND[3]].includes("0x" + Buffer.from(calls[0].payload).toString("hex").slice(0, 8));
+    const claim = calls.length === 1 && getAddress(calls[0].target) === getAddress(contracts.escrow) && CLAIMS.includes("0x" + Buffer.from(calls[0].payload).toString("hex").slice(0, 8));
     const sender = Buffer.from(fieldsOf(swap[0].value)[4]).toString("utf8");
     return claim && sender === calls[0].sender;
   } catch {
@@ -251,6 +360,8 @@ export function allowedCalls(messages, contracts = {}) {
   const { escrow, token } = contracts;
   if (!escrow || !token || messages.length < 1 || messages.length > 2)
     return false;
+  if (messages[0].typeUrl === BANK_SEND) return allowedNativeFunding(messages, contracts);
+  const tokens = [token, ...(contracts.assets || [])].map((a) => getAddress(a));
   const calls = [];
   for (const any of messages) {
     if (any.typeUrl !== CROSS_VM) return false;
@@ -258,12 +369,18 @@ export function allowedCalls(messages, contracts = {}) {
     try {
       msg = decodeCrossVm(any.value);
       target = getAddress(msg.target);
+      // V5 adds the Pocket factory, and the sender's own Pocket (nobody else's).
+      const v5 = !!contracts.escrowAccount;
       const abi =
         target === getAddress(escrow)
           ? escrowAbi
-          : target === getAddress(token)
+          : tokens.includes(target)
             ? tokenAbi
-            : null;
+            : v5 && target === getAddress(POCKET_FACTORY)
+              ? factoryCalls
+              : v5 && target === pocketFor(evmAddress(msg.sender))
+                ? pocketCalls
+                : null;
       call = abi?.parseTransaction({ data: "0x" + Buffer.from(msg.payload).toString("hex") });
     } catch {
       return false;
@@ -276,7 +393,58 @@ export function allowedCalls(messages, contracts = {}) {
   if (calls.some((c) => c.sender !== calls[0].sender)) return false;
   const names = calls.map((c) => c.name).join(",");
   // fundMany (V4 bulk payouts) only moves the sender's own money into the escrow.
-  return ["claim", "refund", "transfer", "fund", "approve,fund", "fundMany", "approve,fundMany"].includes(names);
+  if (calls.some((c) => c.name === "create" || c.name === "send") && !contracts.escrowAccount) return false;
+  return ["claim", "refund", "transfer", "fund", "approve,fund", "fundMany", "approve,fundMany", "withdraw", "redirect", "create,claim", "send"].includes(names);
+}
+
+// V5 native QOR: a bank send of uqor from the account to the escrow, then a
+// cross-VM fundSent for exactly that amount (1 uqor is 10^12 of the EVM's
+// 18-decimal QOR), by the same account, in one atomic transaction.
+const BANK_SEND = "/cosmos.bank.v1beta1.MsgSend";
+export function decodeBankSend(bytes) {
+  const reader = new BinaryReader(bytes),
+    msg = { coins: [] };
+  while (reader.pos < reader.len) {
+    const tag = reader.uint32(),
+      field = tag >>> 3;
+    if (field === 1) msg.from = reader.string();
+    else if (field === 2) msg.to = reader.string();
+    else if (field === 3) {
+      const coin = new BinaryReader(reader.bytes()),
+        c = {};
+      while (coin.pos < coin.len) {
+        const t = coin.uint32();
+        if (t >>> 3 === 1) c.denom = coin.string();
+        else if (t >>> 3 === 2) c.amount = coin.string();
+        else coin.skipType(t & 7);
+      }
+      msg.coins.push(c);
+    } else reader.skipType(tag & 7);
+  }
+  return msg;
+}
+function allowedNativeFunding(messages, contracts) {
+  if (messages.length !== 2 || messages[1].typeUrl !== CROSS_VM || !contracts.escrowAccount) return false;
+  try {
+    const send = decodeBankSend(messages[0].value);
+    const call = decodeCrossVm(messages[1].value);
+    const parsed = escrowAbi.parseTransaction({ data: "0x" + Buffer.from(call.payload).toString("hex") });
+    return (
+      send.to === contracts.escrowAccount &&
+      send.coins.length === 1 &&
+      send.coins[0].denom === "uqor" &&
+      /^[1-9][0-9]{0,15}$/.test(send.coins[0].amount) &&
+      call.sender === send.from &&
+      call.targetVm === "evm" &&
+      !call.funds &&
+      !call.async &&
+      getAddress(call.target) === getAddress(contracts.escrow) &&
+      parsed?.name === "fundSent" &&
+      BigInt(parsed.args[0][1]) === BigInt(send.coins[0].amount) * 1000000000000n
+    );
+  } catch {
+    return false;
+  }
 }
 
 // The fee swap: exactly one ERC-20-to-coin conversion of this app's token,
