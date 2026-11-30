@@ -1,0 +1,50 @@
+{
+  "network": "qorechain-diana",
+  "chainId": 9800,
+  "contract": "ClainovaClaimsV5",
+  "version": "v5 · V4's rules plus several assets (fUSD, fBTC, fETH, native QOR), streams, a salted phone commitment in every attestation, a payout address the recipient signs (such as a ClainovaPocket), recipient redirects for streams, and two verifier keys (threshold 2)",
+  "address": "0x75f547c3997A4E0Ae4c84BcaC8bC31eA50E72CAc",
+  "source": "contracts/ClainovaClaimsV5.sol",
+  "design": "docs/v5.md",
+  "deployer": "0x2F3AF6B4BAccf904Ea23F2600f8f1E10b221F6Ec",
+  "assets": [
+    "0x97143B771D34ddb9130b807b135Ae675A5a963CA",
+    "0x4604e7E45b2ecdbfbDc157103f5B2b62cb16451A",
+    "0x02292293c13880a26242690eb70a0e42B8E91c28"
+  ],
+  "threshold": 2,
+  "verifierKeysKeccak256": [
+    "0xa51ec3ee5d81484c7840618d2057a5cfd9b2bb4a6ac47e759bbedfafb83168c2",
+    "0x4d9dc5b17f55b248ef1652b4811c8f3a67a34435e31a611015ec9e4045ab861c"
+  ],
+  "verifierNote": "Key 0 is V4's verifier key, signed in the separate Rust process (rust/verifier). Key 1 is a new key signed in the Node process. Both run on the same host.",
+  "runtimeCodeKeccak256": "0x68b3d6658bf9d76e120f4d1d18fea369f4d225024e529ff4ef37a0add2bf0c0f",
+  "window": {
+    "hash": "F7A4C9C6669EA8DBA1FEECD52EB0CA191ED2A88500340FBF13F8063399CB07BA",
+    "height": 11029899,
+    "time": "2026-11-30T13:10:14Z",
+    "messages": ["MsgOpenEVMWindow"]
+  },
+  "deployment": {
+    "hash": "0x62c37b16258dbba74aba4dc24c47080d5424468dd5964b6198d27dcd9fbbbce2",
+    "block": 11029904,
+    "gasLimit": 10500000,
+    "feeTestQor": "1.0308326625",
+    "note": "9,068,339 gas measured locally before deploying; Diana's RPC refuses estimates above 5,000,000."
+  },
+  "liveRun": {
+    "date": "2026-11-30",
+    "how": "The real server (server/start.mjs) on this machine against Diana, with the Rust verifier as a separate process and the Node cosigner, SMS to a local outbox. Every claim carried both verifier signatures and the recipient's own ML-DSA-87 signature, through MsgCrossVMCall in hybrid-signed native transactions.",
+    "steps": [
+      { "name": "A: 0.001 fETH funded (convert, approve, fund)", "tx": "69AB1B5D0754413DFD8159E819D0BAADBD4679FDE47E6179ADAE7FF21D7B881B" },
+      { "name": "A: collected as fUSD in one transaction (claim, MsgConvertERC20, MsgSwapExactIn pool 3, MsgConvertCoin); the new wallet held 13.772146 test fUSD and no fETH", "tx": "DB2BF760D541CB0D79A104E12FDEF431B783566F5236987AC6797E4092B08BFC" },
+      { "name": "B: 0.2 native QOR streamed over 7 days, funded by a bank MsgSend to the escrow and fundSent in one transaction", "tx": "9BA65A7A174FD48A586604EBEB206DC2305CFC815268291113AAF5B2F253FE15" },
+      { "name": "B: collected, paying what had vested (10251322751322 aqor)", "tx": "58A51842EAC930C24075F5C7DD36EE603A869E442149A926AE1BE8941D152158" },
+      { "name": "B: withdrew more as it vested (paid now 23148148148148 aqor)", "tx": "83CC7CF88A703A4D0227955F692E0154345BF3588A77987D3154EB791E54D46D" },
+      { "name": "C: 0.5 fUSD funded", "tx": "7AAA8B515BFA684276AD4B5822F18266A99C624AE50B9A70366108EC5219BC04" },
+      { "name": "C: the recipient's ClainovaPocket created and collected into, in one transaction (Pocket 0xA65f45469b96C6E84f7264685d06E4A819f75440, daily limit 0.3)", "tx": "B5A44FBF6D2CE29F7472E473D9649CE9B47809141944703A635DF698021970B9" },
+      { "name": "C: 0.2 fUSD sent from the Pocket with the owner's ML-DSA-87 signature", "tx": "A7ED74F2F2C24E57D446C6BC8DFF6E349A40F7FD3FF7915A8EBDF307DF974843" },
+      { "name": "C: a second 0.2 the same day, over the 0.3 limit, refused by the Pocket on chain", "tx": null }
+    ]
+  }
+}
