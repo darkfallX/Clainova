@@ -161,8 +161,26 @@ export function allowedTransaction(messages, contracts = {}) {
     (messages.length === 1 && SETUP_MESSAGES.includes(messages[0].typeUrl)) ||
     allowedCalls(messages, contracts) ||
     allowedSwap(messages, contracts) ||
-    allowedAssistant(messages, contracts)
+    allowedAssistant(messages, contracts) ||
+    allowedClaimWithSwap(messages, contracts)
   );
+}
+// A claim that keeps a little of the payment as QOR for fees: this app's claim
+// (with its optional encryption-key registration), then exactly the fee swap,
+// all from the same account.
+export function allowedClaimWithSwap(messages, contracts = {}) {
+  if (messages.length < 3) return false;
+  const head = messages.slice(0, -2),
+    swap = messages.slice(-2);
+  if (!allowedCalls(head, contracts) || !allowedSwap(swap, contracts)) return false;
+  try {
+    const calls = head.filter((m) => m.typeUrl === CROSS_VM).map((m) => decodeCrossVm(m.value));
+    const claim = calls.length === 1 && getAddress(calls[0].target) === getAddress(contracts.escrow) && [CLAIM_OR_FUND[2], CLAIM_OR_FUND[3]].includes("0x" + Buffer.from(calls[0].payload).toString("hex").slice(0, 8));
+    const sender = Buffer.from(fieldsOf(swap[0].value)[4]).toString("utf8");
+    return claim && sender === calls[0].sender;
+  } catch {
+    return false;
+  }
 }
 // An organiser linking an assistant key: the spending rule, the key, and
 // optionally the escrow approval the key will fund from, in one owner-signed
