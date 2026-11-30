@@ -33,7 +33,7 @@ export function createProbes({ escrow, signer, waiting, keyedWallet, version = 3
     // V5 binds the payment's phone commitment, and needs both verifier keys.
     const phoneCommit = version >= 5 ? (await escrow.payments(id)).phoneCommit : undefined;
     const signature = await signer.attest({ id, destination, deadline, payload, ...(phoneCommit ? { phoneCommit } : {}) });
-    const others = version >= 5 && signer.cosigner ? [await signer.cosigner.attest({ payload })] : [];
+    const others = version >= 5 && signer.cosigner ? [await signer.cosigner.attest({ id, destination, deadline, payload, phoneCommit })] : [];
     return { deadline, signature, others };
   }
   const flip = (signature) => {
