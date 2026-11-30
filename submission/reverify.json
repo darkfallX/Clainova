@@ -1,0 +1,101 @@
+{
+  "at": "2026-11-30T20:48:08.494Z",
+  "command": "node scripts/reverify.mjs",
+  "endpoints": {
+    "rest": "https://api-testnet.qore.host",
+    "evm": "https://evm-testnet.qore.host"
+  },
+  "passed": 150,
+  "failed": 0,
+  "transactions": {
+    "evm": 42,
+    "native": 61,
+    "hybridSigned": 53,
+    "messageTypes": {
+      "MsgUpdateSpendingRules": 1,
+      "MsgRegisterAuthenticator": 1,
+      "MsgCrossVMCall": 37,
+      "MsgExecuteEVM": 1,
+      "MsgOpenEVMWindow": 11,
+      "MsgConvertCoin": 2,
+      "MsgRegisterKEMKey": 4,
+      "MsgConvertERC20": 1,
+      "MsgSwapExactIn": 1,
+      "MsgSend": 16,
+      "MsgRegisterPQCKeyV2": 7,
+      "MsgEthereumTx": 1
+    },
+    "total": 103
+  },
+  "sections": {
+    "Transactions in submission/diana-assistant.json": {
+      "passed": 2,
+      "failed": 0
+    },
+    "Transactions in submission/diana-deployment-v2.json": {
+      "passed": 2,
+      "failed": 0
+    },
+    "Transactions in submission/diana-deployment-v3.json": {
+      "passed": 4,
+      "failed": 0
+    },
+    "Transactions in submission/diana-deployment-v4.json": {
+      "passed": 9,
+      "failed": 0
+    },
+    "Transactions in submission/diana-deployment-v5.json": {
+      "passed": 10,
+      "failed": 0
+    },
+    "Transactions in submission/diana-deployment.json": {
+      "passed": 3,
+      "failed": 0
+    },
+    "Transactions in submission/diana-pocket.json": {
+      "passed": 2,
+      "failed": 0
+    },
+    "Transactions in submission/diana-run.json": {
+      "passed": 30,
+      "failed": 0
+    },
+    "Transactions in submission/live-check-v3.json": {
+      "passed": 15,
+      "failed": 0
+    },
+    "Transactions in submission/live-check.json": {
+      "passed": 15,
+      "failed": 0
+    },
+    "Transactions in submission/pilot.json": {
+      "passed": 8,
+      "failed": 0
+    },
+    "Transactions in submission/qorex-collect.json": {
+      "passed": 3,
+      "failed": 0
+    },
+    "Deployed code": {
+      "passed": 13,
+      "failed": 0
+    },
+    "V5, the live escrow": {
+      "passed": 9,
+      "failed": 0
+    },
+    "pqcVerify (0x0a01) against FIPS 204 cases": {
+      "passed": 15,
+      "failed": 0
+    },
+    "pqcKeyStatus (0x0a02) and the public bait wallets": {
+      "passed": 7,
+      "failed": 0
+    },
+    "The hourly attack log on GitHub": {
+      "passed": 3,
+      "failed": 0
+    }
+  },
+  "failures": []
+}
