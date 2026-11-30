@@ -17,7 +17,7 @@
     "0xa51ec3ee5d81484c7840618d2057a5cfd9b2bb4a6ac47e759bbedfafb83168c2",
     "0x4d9dc5b17f55b248ef1652b4811c8f3a67a34435e31a611015ec9e4045ab861c"
   ],
-  "verifierNote": "Key 0 is V4's verifier key, signed in the separate Rust process (rust/verifier). Key 1 is a new key signed in the Node process. Both run on the same host.",
+  "verifierNote": "Key 0 is V4's verifier key, signed in the separate Rust process (rust/verifier) on the main host. Key 1 was signed in the Node process until 30 November 22:18 UTC and since then by cosigner/server.mjs on its own Render service (clainova-cosigner.onrender.com), which checks each request on Diana before signing.",
   "runtimeCodeKeccak256": "0x68b3d6658bf9d76e120f4d1d18fea369f4d225024e529ff4ef37a0add2bf0c0f",
   "window": {
     "hash": "F7A4C9C6669EA8DBA1FEECD52EB0CA191ED2A88500340FBF13F8063399CB07BA",
