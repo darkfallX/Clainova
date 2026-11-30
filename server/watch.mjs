@@ -10,6 +10,7 @@ const REST = "https://api-testnet.qore.host";
 // The block each escrow was deployed at (submission/diana-deployment-*.json).
 export const DEPLOYED_AT = {
   "0x014f92c539d57d36d7f3676a93354eb5670b934b": 10989380,
+  "0x75f547c3997a4e0ae4c84bcac8bc31ea50e72cac": 11029904,
 };
 const SPAN = 9000; // Diana refuses log ranges much above 10,000 blocks.
 const HISTORY = 48;
