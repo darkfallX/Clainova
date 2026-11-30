@@ -70,14 +70,80 @@ const reason = (text) =>
     .join(": ")
     .slice(0, 180);
 
-export function createBait({ file = "server/bait-wallets.json", rpcUrl = TEST_RPC_URL, net = { broadcast, read: chainRead }, clock = () => Math.floor(Date.now() / 1000) } = {}) {
+// The hourly public log (scripts/attack-round.mjs, run by GitHub Actions) lives
+// on its own branch, so it outlasts this server, whose memory empties on restart.
+export const ATTACK_LOG = "https://raw.githubusercontent.com/darkfallX/Clainova/attack-log/attacks.jsonl";
+export const ATTACK_LOG_PAGE = "https://github.com/darkfallX/Clainova/blob/attack-log/attacks.jsonl";
+
+/** Totals of the public log: every round since it began, and the latest few. */
+export function summariseLog(text) {
+  const lines = String(text || "")
+    .split("\n")
+    .map((l) => {
+      try {
+        return l.trim() ? JSON.parse(l) : null;
+      } catch {
+        return null;
+      }
+    })
+    .filter((l) => l && Number.isFinite(l.at) && Array.isArray(l.results));
+  if (!lines.length) return null;
+  const attempts = lines.flatMap((l) => l.results);
+  const count = (v) => attempts.filter((r) => r.refused === v).length;
+  return {
+    since: Math.min(...lines.map((l) => l.at)),
+    last: Math.max(...lines.map((l) => l.at)),
+    rounds: lines.length,
+    attempts: attempts.length,
+    refused: count(true),
+    accepted: count(false),
+    unanswered: count(null),
+    balanceChanged: lines.filter((l) => l.unchanged === false).length,
+    recent: lines
+      .slice(-6)
+      .reverse()
+      .map((l) => ({
+        at: l.at,
+        wallet: l.wallet,
+        refused: l.results.filter((r) => r.refused === true).length,
+        attacks: l.results.length,
+        runner: String(l.runner || "").startsWith("github-actions") ? "GitHub Actions" : "local run",
+      })),
+    page: ATTACK_LOG_PAGE,
+  };
+}
+
+export function createBait({
+  file = "server/bait-wallets.json",
+  rpcUrl = TEST_RPC_URL,
+  net = { broadcast, read: chainRead },
+  clock = () => Math.floor(Date.now() / 1000),
+  fetchLog = () => fetch(ATTACK_LOG, { signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.text() : "")),
+} = {}) {
   if (!fs.existsSync(file)) return null;
   const { wallets } = JSON.parse(fs.readFileSync(file, "utf8"));
   const rpc = new JsonRpcProvider(rpcUrl, 9800, { staticNetwork: true });
   const rounds = [];
   let running = null,
     turn = 0,
-    cache = { at: 0, value: null };
+    cache = { at: 0, value: null },
+    logged = { at: 0, value: null, pending: null };
+
+  // Read the public log at most every ten minutes; a failed read keeps the last one.
+  function publicLog() {
+    if (clock() - logged.at >= 600 && !logged.pending)
+      logged.pending = fetchLog()
+        .then((text) => {
+          const value = summariseLog(text);
+          if (value) logged.value = value;
+          logged.at = clock();
+        })
+        .catch(() => (logged.at = clock() - 540))
+        .finally(() => (logged.pending = null));
+    // The first visitor after a restart waits for the read (8 s at most); later
+    // ones get the last good copy at once while it refreshes behind them.
+    return logged.value ? Promise.resolve(logged.value) : (logged.pending || Promise.resolve()).then(() => logged.value);
+  }
 
   async function native(build) {
     const info = (await net.read("account", build.account)).info;
@@ -227,8 +293,9 @@ export function createBait({ file = "server/bait-wallets.json", rpcUrl = TEST_RP
       // visitor, so the page never waits on Diana once it has loaded them.
       const stale = cache.value && clock() - cache.at >= 20;
       if (stale) balances().catch(() => {});
-      const live = stale ? cache.value : await balances().catch(() => null);
+      const [live, log] = await Promise.all([stale ? cache.value : balances().catch(() => null), publicLog()]);
       return {
+        log,
         wallets: wallets.map((w, i) => ({
           address: w.address,
           account: w.account,
