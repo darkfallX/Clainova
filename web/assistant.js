@@ -5,6 +5,7 @@
 // server has to load the whole SDK.
 import { BinaryWriter } from "cosmjs-types/binary.js";
 import { Interface, getAddress, getBytes, sha256 } from "ethers";
+import { escrowV5, fundData as fundDataV5 } from "./escrow5.js";
 
 export const CHAIN_ID = "qorechain-diana";
 export const ASSISTANT_GAS = 400000n; // one fund call; 651k measured for the whole relayed tx
@@ -20,6 +21,10 @@ export const selectors = {
   fund: escrowCalls.getFunction("fund").selector,
   fundMany: escrowCalls.getFunction("fundMany").selector,
   approve: tokenCalls.getFunction("approve").selector,
+};
+export const selectorsV5 = {
+  fund: escrowV5.getFunction("fund").selector,
+  fundMany: escrowV5.getFunction("fundMany").selector,
 };
 
 const utf8 = (s) => new TextEncoder().encode(s);
@@ -48,14 +53,15 @@ const lp = (b) => concat([be64(b.length), b]);
 // a day and per payment, and only the escrow's fund and fundMany as calls.
 // QoreChain counts an approval as outflow too, so the organiser approves the
 // escrow itself and the assistant never needs to.
-export function assistantRule(cap, token, escrow) {
+export function assistantRule(cap, token, escrow, version = 4) {
+  const calls = version >= 5 ? selectorsV5 : selectors;
   const fusd = "erc20/" + getAddress(token);
   return {
     id: "clainova-assistants",
     enabled: true,
     allowedDenoms: [fusd],
     denomLimits: [{ denom: fusd, perTxLimit: String(cap), dailyLimit: String(cap) }],
-    allowedEvmCalls: [getAddress(escrow) + "/" + selectors.fund, getAddress(escrow) + "/" + selectors.fundMany],
+    allowedEvmCalls: [getAddress(escrow) + "/" + calls.fund, getAddress(escrow) + "/" + calls.fundMany],
   };
 }
 
@@ -169,5 +175,7 @@ export function executeEvmMsg({ relayer, account, assistant, signature, to, data
   return { typeUrl: "/qorechain.abstractaccount.v1.MsgExecuteEVM", value: w.finish() };
 }
 
-export const fundData = (row) => escrowCalls.encodeFunctionData("fund", [row.salt, row.amount, row.expiry, row.secretCommit]);
+// A V5 row carries its phone commitment, asset and schedule; a V4 row doesn't.
+export const fundData = (row) =>
+  row.phoneCommit ? fundDataV5(row) : escrowCalls.encodeFunctionData("fund", [row.salt, row.amount, row.expiry, row.secretCommit]);
 export const approveData = (spender, amount) => tokenCalls.encodeFunctionData("approve", [spender, amount]);
