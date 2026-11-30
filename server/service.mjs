@@ -131,6 +131,8 @@ export function service({ store, authority, live, config, clock = now }) {
       if (p.state !== row.state)
         return store.patch(row.id, {
           state: p.state,
+          // A closed payment needs no number to text: keep only the sealed copy.
+          ...(["collected", "refunded"].includes(p.state) && row.sealed ? { phone: null } : {}),
           ...(p.state === "collected"
             ? { destination: p.destination, ended: clock() }
             : {}),
@@ -138,6 +140,14 @@ export function service({ store, authority, live, config, clock = now }) {
         });
     }
     return store.get(row.id);
+  }
+  function sealedCopy(text) {
+    if (text == null || local) return undefined;
+    requireThat(
+      typeof text === "string" && text.length <= 6000 && /^qoreseal:[A-Za-z0-9_-]+$/.test(text),
+      "Invalid sealed copy.",
+    );
+    return text;
   }
   function view(row, owner = false) {
     const {
@@ -159,6 +169,7 @@ export function service({ store, authority, live, config, clock = now }) {
       // Sealed with QoreSeal to keys on the chain registry. The service stores
       // them and cannot open them.
       notes: row.notes || [],
+      ...(owner && row.sealed ? { sealed: row.sealed, phoneKept: !!row.phone } : {}),
       observed:
         row.observed?.wallet === row.destination
           ? row.observed?.status
@@ -295,6 +306,10 @@ export function service({ store, authority, live, config, clock = now }) {
         demo: demo || undefined,
         requestKey: body.requestKey,
         phone: demo ? null : store.encrypt(data.phone),
+        // The organiser's own copy of the number and note, sealed in their browser
+        // with QoreSeal (ML-KEM-1024) to their key on QoreChain's registry. The
+        // service cannot open it; once the payment closes it is the only full copy.
+        sealed: sealedCopy(body.sealed),
         last4: demo ? "" : data.phone.slice(-4),
         id,
         owner,
