@@ -511,7 +511,7 @@ const EVM_GAS = { claim: 600000n, claimV4: 1300000n, claimV5: 1900000n, fund: 15
             ...(exists ? [] : [{ to: POCKET_FACTORY, data: createData(cfg.recoveryKeyHash, a.pocketLimit) }]),
             { to: cfg.contract, data: await claimData(row, a) },
           ];
-          progress((exists ? "Collecting into your Pocket" : "Creating your Pocket and collecting into it") + ", in one post-quantum transaction…");
+          progress((exists ? "Collecting into your Vault" : "Creating your Vault and collecting into it") + ", in one post-quantum transaction…");
           return call(calls, v5 ? "claimV5" : v4 ? "claimV4" : "claim", undefined, true, [], exists ? 0n : 250000n);
         }
         const calls = [{ to: cfg.contract, data: await claimData(row, a) }];
@@ -585,7 +585,7 @@ const EVM_GAS = { claim: 600000n, claimV4: 1300000n, claimV5: 1900000n, fund: 15
       const nonce = await new Contract(address, pocketCalls.fragments, provider).nonce();
       const deadline = BigInt(Math.floor(Date.now() / 1000) + 600);
       const signature = hexlify(pqSign(nativeKeys(wallet).pqKey.secretKey, getBytes(sendMessage(address, nonce, deadline, to, amount))));
-      progress("Sending from your Pocket, in one post-quantum transaction…");
+      progress("Sending from your Vault, in one post-quantum transaction…");
       return call([{ to: address, data: sendData(to, amount, deadline, signature) }], "transfer", undefined, false, [], 600000n);
     },
     // V5 stream: the collecting wallet moves future payouts, for example back to itself
