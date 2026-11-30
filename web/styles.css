@@ -1805,3 +1805,16 @@ dialog[open]::backdrop {
   background: var(--paper);
   user-select: all;
 }
+
+/* Language menu on invitation pages. */
+.bar .lang {
+  margin-left: auto;
+  margin-right: 10px;
+  padding: 6px 8px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
