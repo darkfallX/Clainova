@@ -12,6 +12,8 @@ import { whatsappChannel, emailChannel, telegramChannel } from "./channels.mjs";
 import { createBait } from "./bait.mjs";
 import { createProbes } from "./probe.mjs";
 import { createWatch, DEPLOYED_AT } from "./watch.mjs";
+import { createPayoutProof } from "./payout.mjs";
+import { createSiwq } from "./siwq.mjs";
 import { createAssistants } from "./assistants.mjs";
 import { Contract, ZeroAddress, keccak256 } from "ethers";
 import { evmAddress, qorAddress } from "../web/native.js";
@@ -149,6 +151,10 @@ const assistants =
 // Watchtower: every hour, check on Diana that the escrow holds every open payment.
 const deployedAt = live && DEPLOYED_AT[String(env.ESCROW_ADDRESS || "").toLowerCase()];
 const watch = deployedAt ? createWatch({ escrow: live.escrow, rpc: live.rpc, fromBlock: deployedAt }) : null;
+// Payout proof: each organiser's payments as Diana records them (V5 phone commitments).
+const payout = deployedAt && app.version >= 5 ? createPayoutProof({ escrow: env.ESCROW_ADDRESS, rpc: live.rpc, fromBlock: deployedAt }) : null;
+// Sign In With QoreChain: how a funding account reaches its own phone salts.
+const siwq = payout ? createSiwq({ rpc: live.rpc, store }) : null;
 if (watch) {
   const look = () =>
     watch
@@ -318,10 +324,11 @@ async function handle(req, res) {
     }
     const page =
       ["/", "/try", "/try/send", "/try/steal", "/pilot", "/ledger", "/assist", "/privacy", "/terms"].includes(pathname) ||
-      /^\/c\/[\da-f]{64}\.[\da-f]{64}$/.test(pathname);
+      /^\/c\/[\da-f]{64}\.[\da-f]{64}$/.test(pathname) ||
+      /^\/proof\/0x[0-9a-fA-F]{40}$/.test(pathname);
     // Split bundles have hashed names that change with every build.
     const chunk =
-      /^\/(wallet|chunk|proof|mobile|assistant|lib)-[A-Z0-9]{8}\.js$/.test(pathname) &&
+      /^\/(wallet|chunk|proof|mobile|assistant|lib|payout)-[A-Z0-9]{8}\.js$/.test(pathname) &&
       fs.existsSync(path.join("dist", pathname));
     requireThat(
       page || chunk || Object.hasOwn(staticFiles, pathname),
@@ -449,6 +456,8 @@ async function handle(req, res) {
       // A Pocket's recovery key: the Clainova verifier, after a fresh phone check.
       recoveryKeyHash: local ? undefined : keccak256(signer.publicKey),
       demoPool: app.pool(),
+      payoutProof: !!payout,
+      signedIn: siwq?.who(cookies.siwq) || null,
     };
   else if (route === "POST /api/try") {
     requireThat(app.demo, "Page unavailable.", 404);
@@ -481,6 +490,29 @@ async function handle(req, res) {
     requireThat(watch, "Page unavailable.", 404);
     if (!watch.report().checks.length) await watch.run();
     data = watch.report();
+  } else if (route === "GET /api/siwq") {
+    requireThat(siwq, "Page unavailable.", 404);
+    requireThat(store.limit("siwq:" + store.sign(clientAddress(req)), 60, 3600, now()), "Too many sign-ins. Try again in a while.", 429);
+    data = siwq.challenge(new URL(origin).host);
+  } else if (route === "POST /api/siwq" && parts[2] === "out") {
+    cookie(res, "siwq", "", 0);
+    data = { signedIn: null };
+  } else if (route === "POST /api/siwq") {
+    requireThat(siwq, "Page unavailable.", 404);
+    const who = await siwq.verify(b, new URL(origin).host).catch((err) => requireThat(false, err.message, err.status || 401));
+    cookie(res, "siwq", siwq.token(who), 3600);
+    data = { signedIn: who.address, account: who.account, until: who.until };
+  } else if (route === "GET /api/proof" && parts[3] === "salts") {
+    requireThat(payout, "Page unavailable.", 404);
+    const page = /^0x[0-9a-fA-F]{40}$/.test(parts[2] || "") ? parts[2].toLowerCase() : null;
+    requireThat(page && siwq.who(cookies.siwq)?.toLowerCase() === page, "Sign in with QoreChain as the account that funded these payments.", 401);
+    const { payments } = await payout.ledger(parts[2]);
+    data = { salts: Object.fromEntries(payments.map((p) => [p.id, app.phoneSaltFor(p.id)])) };
+  } else if (route === "GET /api/proof") {
+    requireThat(payout, "Page unavailable.", 404);
+    requireThat(/^0x[0-9a-fA-F]{40}$/.test(parts[2] || ""), "Give a 0x address.");
+    requireThat(store.limit("proof:" + store.sign(clientAddress(req)), 120, 3600, now()), "Too many requests. Try again in a while.", 429);
+    data = await payout.ledger(parts[2]);
   } else if (route === "GET /api/bait") {
     requireThat(bait, "Page unavailable.", 404);
     data = await bait.view();
