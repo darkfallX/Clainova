@@ -55,6 +55,15 @@ services:
         sync: false
       - key: VERIFIER_SEED_2
         sync: false
+      # The second V5 key signs on the cosigner service below. Render shares its
+      # generated token with this service, so only this server may ask it.
+      - key: COSIGNER_URL
+        value: https://clainova-cosigner.onrender.com
+      - key: COSIGNER_TOKEN
+        fromService:
+          type: web
+          name: clainova-cosigner
+          envVarKey: COSIGNER_TOKEN
       - key: OPERATOR_PASSWORD
         sync: false
       - key: SPONSOR_MNEMONIC
