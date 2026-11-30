@@ -12,8 +12,9 @@ import {
   hexlify,
   parseUnits,
 } from "ethers";
-import { pqSign } from "@qorechain/qoresign";
+import { pqSign, createSiwqMessage, signSiwq } from "@qorechain/qoresign";
 import { keystore } from "./keystore.js";
+import { REVEAL_PURPOSE } from "./payout-proof.js";
 import {
   buildRegisterKemKeyMessage,
   deriveSealKeys,
@@ -661,6 +662,41 @@ const EVM_GAS = { claim: 600000n, claimV4: 1300000n, claimV5: 1900000n, fund: 15
         mode: "mlkem",
       });
       return envelopeToText(envelope);
+    },
+    // Sign In With QoreChain (SIWQ v1): the same sign-in text signed with this
+    // account's secp256k1 key (ADR-36) and its ML-DSA-87 key. The server checks
+    // the second against the key QoreChain has on record for the account.
+    signIn(fields) {
+      if (external) throw Error("Sign in with QoreChain needs a Clainova wallet on this device.");
+      const keys = nativeKeys(wallet);
+      const message = createSiwqMessage({ ...fields, address: keys.account, version: "1" });
+      return { message, signature: signSiwq({ message, classicalKey: keys.classicalKey, pqKey: keys.pqKey }) };
+    },
+    // Payout proof (web/payout-proof.js): the statement is signed with this
+    // account's registered ML-DSA-87 key and sealed to the auditor's ML-KEM-1024
+    // key and to this wallet's own, so the organiser can reopen what they sent.
+    signWithAccountKey: (bytes) => pqSign(nativeKeys(wallet).pqKey.secretKey, bytes),
+    async sealProof(text, to) {
+      const theirs = await kemKeyOf(to);
+      if (!theirs) throw Error("That wallet has no encryption key on QoreChain yet. It gets one when it first collects or pays with Clainova.");
+      return envelopeToText(
+        sealEnvelope({
+          ...NOTE,
+          purpose: REVEAL_PURPOSE,
+          recipients: [{ mlkemPublicKey: theirs }, { mlkemPublicKey: ownSealKeys().mlkemPublicKey }],
+          plaintext: new TextEncoder().encode(text),
+          mode: "mlkem",
+        }),
+      );
+    },
+    openProof(text) {
+      try {
+        return new TextDecoder().decode(
+          openEnvelope({ ...NOTE, purpose: REVEAL_PURPOSE, envelope: envelopeFromText(text), keys: ownSealKeys() }),
+        );
+      } catch {
+        return null;
+      }
     },
     // A copy only this wallet can open: its own ML-KEM-1024 key, nobody else's.
     sealForMe(text) {
