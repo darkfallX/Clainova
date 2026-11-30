@@ -1667,13 +1667,80 @@ function tryDemo() {
         ? action("take", cfg.demoSend ? "Only collect" : "Take a test payment", !cfg.demoSend)
         : "") +
       '<a class="secondary" href="/try/steal">Try to steal a wallet</a>' +
-      '</div><p class="formnote"><a href="/pilot">See real people’s payments</a></p></div>',
+      '</div><p class="formnote"><a href="/judges">Every claim, and how to check it</a> · <a href="/pilot">See real people’s payments</a></p></div>',
     "try",
   );
   click("#take", async () => {
     const { link } = await api("/api/try", {});
     location.href = "/c/" + link;
   });
+}
+// ------------------------------------------------------------ for judges
+// /judges: each claim Clainova makes, what backs it, and where to check it.
+// LIVE rows are read now (from this server's chain readers, Diana or GitHub);
+// RECORDED rows come from files in the repository, each with its command.
+const REPO = "https://github.com/darkfallX/Clainova";
+async function judges() {
+  const intro = title("For judges.", "Every claim Clainova makes, what backs it, and how to check it yourself. LIVE means read just now; RECORDED means a file in the repository you can rerun.");
+  main(intro + '<p class="helper">Reading the live answers…</p>', "judges");
+  const [health, watch, bait, facts] = await Promise.all([
+    api("/api/health").catch(() => null),
+    api("/api/watch").catch(() => null),
+    api("/api/bait").catch(() => null),
+    api("/api/judges").catch(() => null),
+  ]);
+  const rv = facts?.reverify,
+    cosigner = facts?.cosigner;
+  const w = watch?.checks?.[0],
+    log = bait?.log;
+  const pq = rv?.sections?.["pqcVerify (0x0a01) against FIPS 204 cases"];
+  const link = (href, text, external) => '<a href="' + esc(href) + '"' + (external ? ' target="_blank" rel="noreferrer"' : "") + ">" + text + "</a>";
+  const row = (claim, live, evidence, check) =>
+    '<li class="judge-row"><div><span class="tag ' + (live ? "tag-live" : "tag-recorded") + '">' + (live ? "LIVE" : "RECORDED") + "</span><strong>" + claim + "</strong></div><p>" + evidence + '</p><p class="formnote">' + check + "</p></li>";
+  const second = health?.secondVerifier === "in-process" ? "in the web server’s own process" : health?.secondVerifier || "separately";
+  const rows = [
+    row("Pay someone by phone number before they have a wallet; they collect it on QoreChain in about two minutes.", true,
+      "Both sides run on Diana in your browser: the organiser funds the escrow, the recipient makes a wallet, proves the number with a code and collects.",
+      link("/try/send", "Send, then collect") + " · no phone, extension or QOR needed"),
+    row("Every transaction a Clainova wallet sends is ML-DSA-87 hybrid-signed, and QoreChain’s own inspector grades it post-quantum.", false,
+      (rv ? rv.transactions.hybridSigned + " of the " + rv.transactions.native + " native transactions on record carry an ML-DSA-87 signature; the others register keys, which is classical by design. " : "") +
+        "After you collect, the receipt shows QoreSign’s grade of your funding and collection, beside an ordinary EVM transaction graded classical.",
+      link(REPO + "/blob/main/scripts/reverify.mjs", "scripts/reverify.mjs", true) + " re-reads every recorded transaction"),
+    row("The escrow contract itself checks ML-DSA-87: the verifiers’ attestations and the recipient’s own signature, with pqcVerify (0x0a01) and pqcKeyStatus (0x0a02).", true,
+      // The section's last check compares the reference library itself, so it is not a case.
+      (pq && !pq.failed ? pq.passed - 1 + " FIPS 204 cases, valid and broken, answered by pqcVerify the way the reference library answers them. " : "") +
+        "Four buttons ask the live contract to pay with something forged and show Diana’s refusal word for word.",
+      link("/try/steal", "Attack the contract’s checks")),
+    row("A claim needs two verifier keys, signed in two separate places.", !!health,
+      "On chain the escrow needs 2 of 2. Now the first key signs in " + esc(health?.verifier || "a separate process") + " and the second " + esc(second) + "." +
+        (cosigner ? " The second key’s host has signed " + cosigner.attestations + " attestation" + (cosigner.attestations === 1 ? "" : "s") + " since it started, each one listed publicly." : ""),
+      (cfg.cosignerLog ? link(cfg.cosignerLog, "The second key’s public log", true) + " · " : "") + link(REPO + "/blob/main/cosigner/server.mjs", "what it checks before signing", true)),
+    row("A stolen secp256k1 key cannot move a QoreChain account’s money.", !!log,
+      log
+        ? "Three wallets’ classical keys are published. Since " + esc(new Date(log.since * 1000).toLocaleDateString("en", { dateStyle: "medium" })) + ": " + log.rounds + " attack rounds, " + log.attempts + " attacks, " + log.accepted + " accepted, " + (log.balanceChanged ? log.balanceChanged + " balance changes." : "no balance moved.") +
+          (log.sameKey ? " The same key on Ethereum Sepolia was accepted " + log.sameKey.accepted + " times." : "")
+        : "Three wallets’ classical keys are published and attacked every hour.",
+      link("/try/steal", "Try it yourself") + " · " + link(log?.page || REPO, "every round on GitHub", true)),
+    row("The escrow always holds what it owes, in every asset.", !!w,
+      w ? "Checked " + esc(date(w.at)) + ": " + w.payments + " payments (" + w.open + " open, " + w.collected + " collected), covered in all " + (w.assets?.length || 1) + " assets. Payments are found from the chain, not from this server’s database." : "An hourly watchtower compares what the escrow owes with what it holds.",
+      link("/api/watch", "The watchtower’s answer") + " · " + link(REPO + "/blob/main/server/watch.mjs", "how it finds payments", true)),
+    row("Phone numbers never appear on chain, yet an organiser can prove to an auditor which number each payment was for.", true,
+      "Each payment stores only a salted commitment. The organiser signs in with QoreChain, signs the numbers with the account’s ML-DSA-87 key and seals them with ML-KEM-1024 to the auditor’s key; the auditor’s browser checks every line on Diana.",
+      link("/proof/0x2F3AF6B4BAccf904Ea23F2600f8f1E10b221F6Ec", "A payout proof page") + " · after you send on /try/send, yours is linked from the receipt"),
+    row("The code on Diana is the code in this repository.", false,
+      rv ? "Last full re-check " + esc(new Date(rv.at).toLocaleDateString("en", { dateStyle: "medium" })) + ": " + rv.passed + " checks passed, " + rv.failed + " failed, including every deployed contract against a fresh build of its source." : "Every deployed contract is rebuilt from source and compared.",
+      "<code>node scripts/reverify.mjs</code> · runs daily in " + link(REPO + "/actions/workflows/reverify.yml", "GitHub Actions", true)),
+    row("Five QCAI audits, every finding answered.", false, "65, 85, 75, 75 and 72 out of 100, from v1 to V5, with the fix or the reason for each finding.", link(REPO + "/blob/main/docs/AUDIT.md", "docs/AUDIT.md", true)),
+    row("Tested as if money depends on it.", false, "298 Hardhat contract tests with real ML-DSA-87 signatures; 107 deliberately broken contracts all fail them; Foundry fuzz and invariant tests; SMTChecker and Halmos proofs.", link(REPO + "#validate", "How to run them", true)),
+    row("Real people used it, and the numbers are honest.", false, "An outside test with real SMS on real phones; who collected and who did not is rebuilt from Diana alone.", link("/pilot", "The outside test")),
+  ];
+  main(
+    intro +
+      '<ol class="judge-list">' + rows.join("") + "</ol>" +
+      '<p class="formnote">Re-check everything at once, read-only: <code>node scripts/reverify.mjs</code> in a clone of ' + link(REPO, "the repository", true) + ".</p>",
+    "judges",
+  );
+  stagger([...document.querySelectorAll(".judge-row")]);
 }
 // The assistant's page: pay by text from the organiser's wallet, within the
 // daily limit QoreChain enforces for this assistant key.
@@ -2212,10 +2279,11 @@ async function start() {
   if (nav) el(nav).setAttribute("aria-current", "page");
   // A testnet recipient has no organiser session, so the organiser menu
   // would only lead to a sign-in page. Rehearsal keeps it for the demo.
-  if ((link || currentPath.startsWith("/try") || proofAddress) && !local) el(".bar nav").hidden = true;
+  if ((link || currentPath.startsWith("/try") || proofAddress || currentPath === "/judges") && !local) el(".bar nav").hidden = true;
   if (currentPath === "/try") return tryDemo();
   if (currentPath === "/try/steal") return steal();
   if (proofAddress) return payoutProof();
+  if (currentPath === "/judges") return judges();
   if (currentPath === "/pilot") return pilot();
   if (currentPath === "/assist") return assist();
   // A recipient’s invitation page speaks their language: English, French,
