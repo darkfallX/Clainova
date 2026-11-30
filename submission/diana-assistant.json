@@ -1,0 +1,18 @@
+{
+  "what": "Assistant keys: an organiser account links a helper's secp256k1 key under a QoreChain spending rule (test fUSD only, 1 fUSD a day, only the escrow's fund and fundMany), approves the escrow once with its own ML-DSA-87 key, and the helper funds a payment through MsgExecuteEVM relayed by the sponsor.",
+  "date": "2026-11-30",
+  "network": "QoreChain Diana testnet (qorechain-diana, EVM 9800)",
+  "account": "qor19ua0dd96enusf63r7fsqlrc7zzezrahvg6h2hy",
+  "escrow": "0x014f92c539d57D36d7F3676a93354EB5670B934B",
+  "assistant": "0x977DFAFCd950B983BA179BaF8c670BF5720A417A",
+  "link": {
+    "hash": "4DE1A02771924FE236F882CDE45095B11B191E1CAB08567FBBBDBB411A7955F0",
+    "messages": ["/qorechain.abstractaccount.v1.MsgUpdateSpendingRules", "/qorechain.abstractaccount.v1.MsgRegisterAuthenticator", "/qorechain.crossvm.v1.MsgCrossVMCall (approve the escrow for 1 fUSD)"]
+  },
+  "fund": {
+    "hash": "945F8407E8763992D195BA6A538934ED56E141C869C438130D79D860D5C40583",
+    "message": "/qorechain.abstractaccount.v1.MsgExecuteEVM: fund 0.1 test fUSD, signed by the assistant key, relayed and paid for by the sponsor",
+    "payment": "0x8cd2b67c0c945e5eb9948d781c099414aa06ea586743246ce177c5520a241e42"
+  },
+  "full_flow_checked": "The same day, against Diana through a local copy of the server and the app's own pages: with a 1 fUSD daily limit, 0.6 paid, 0.6 more refused by QoreChain ('over the daily cap of 1 test fUSD. 0.4 test fUSD is left for today'), 0.4 paid, then the organiser revoked the key and the assistant link stopped working."
+}
