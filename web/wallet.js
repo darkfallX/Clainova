@@ -44,7 +44,23 @@ import {
   useRecoveryKey,
   sendMessages,
   crossVmMsg,
+  claimBytesV5,
+  bankSendMsg,
+  stableMessages,
 } from "./native.js";
+import {
+  fundData as fundDataV5,
+  fundManyData as fundManyDataV5,
+  fundSentData,
+  claimData as claimDataV5,
+  withdrawData,
+  redirectData,
+  claimText,
+  assetOf,
+  toChain,
+  FUSD,
+} from "./escrow5.js";
+import { POCKET_FACTORY, pocketFor, createData, pocketCalls, sendMessage, sendData } from "./pocket.js";
 import {
   assistantRule,
   spendingRulesMsg,
@@ -237,7 +253,7 @@ export function walletTools(cfg, api, progress, slot = "") {
   // and a refund 45,194. Diana's estimate for a claim, which runs pqcVerify, is
   // about four times too high, and the account pays for the whole limit up front.
   // claimV4 checks two ML-DSA-87 signatures (about 1.25M through cross-VM): room to spare.
-const EVM_GAS = { claim: 600000n, claimV4: 1300000n, fund: 150000n, transfer: 80000n, refund: 80000n };
+const EVM_GAS = { claim: 600000n, claimV4: 1300000n, claimV5: 1900000n, fund: 150000n, transfer: 80000n, refund: 80000n };
   async function viaQorex(to, data, kind) {
     const from = wallet.address;
     const gas = EVM_GAS[kind];
@@ -284,32 +300,87 @@ const EVM_GAS = { claim: 600000n, claimV4: 1300000n, fund: 150000n, transfer: 80
     ];
   }
   // Every escrow and token call from a Clainova wallet: one hybrid transaction.
-  const v4 = (cfg.version || 3) >= 4;
+  const v4 = (cfg.version || 3) >= 4,
+    v5 = (cfg.version || 3) >= 5;
   const fundData = (row) =>
-    v4
+    v5
+      ? fundDataV5(row)
+      : v4
       ? escrowV4.encodeFunctionData("fund", [row.salt, row.amount, row.expiry, row.secretCommit])
       : escrowCalls.encodeFunctionData("fund", [row.salt, row.amount, row.expiry]);
   // V4: the wallet's own ML-DSA-87 signature over a readable sentence in
   // QoreSign's message format. QoreX shows the sentence before signing.
-  async function recipientSignature(row, deadline) {
+  async function recipientSignature(row, deadline, payTo) {
+    // V5 names where the money goes, so the signature can't be reused for another address.
+    const text = v5 ? claimText(row.id, wallet.address, payTo, deadline, cfg.contract) : null;
     if (!external)
-      return hexlify(pqSign(nativeKeys(wallet).pqKey.secretKey, recipientClaimBytes(row.id, wallet.address, deadline, cfg.contract)));
+      return hexlify(
+        pqSign(
+          nativeKeys(wallet).pqKey.secretKey,
+          v5 ? claimBytesV5(text) : recipientClaimBytes(row.id, wallet.address, deadline, cfg.contract),
+        ),
+      );
     const q = window.qorex?.native;
     if (!q?.signArbitrary) throw Error("This QoreX version cannot sign the collection message. Create a Clainova wallet instead.");
     await q.enable?.("qorechain-diana");
     const { bech32Address } = await q.getKey("qorechain-diana");
     if (bech32Address !== qorAddress(wallet.address))
       throw Error("Choose the same Ethereum-style account in QoreX, then connect again.");
-    const signed = await q.signArbitrary("qorechain-diana", bech32Address, recipientClaimText(row.id, wallet.address, deadline, cfg.contract));
+    const signed = await q.signArbitrary("qorechain-diana", bech32Address, text || recipientClaimText(row.id, wallet.address, deadline, cfg.contract));
     if (!signed?.pq?.signature) throw Error("QoreX returned no ML-DSA-87 signature.");
     return hexlify(decodeBase64(signed.pq.signature));
   }
   const claimData = async (row, a) =>
-    v4
+    v5
+      ? claimDataV5(
+          row.id,
+          a.deadline,
+          a.secret,
+          a.signatures || [a.signature],
+          await recipientSignature(row, a.deadline, a.payTo || wallet.address),
+          a.payTo || wallet.address,
+        )
+      : v4
       ? escrowV4.encodeFunctionData("claim", [row.id, a.deadline, a.secret, [a.signature], await recipientSignature(row, a.deadline)])
       : escrowCalls.encodeFunctionData("claim", [row.id, a.deadline, a.signature]);
-  async function call(calls, kind, conversion, withKem = false, after = [], extraGas = 0n) {
-    const before = withKem ? await kemRegistration() : [];
+  // V5 funding in any listed asset. Native QOR: a bank send to the escrow's
+  // account and fundSent for that amount, in one atomic hybrid transaction.
+  // A token: approve on top of any existing allowance, then fund.
+  async function fundV5(row, allowConversion) {
+    const asset = row.asset || FUSD,
+      info = assetOf(asset),
+      units = toChain(asset, row.amount);
+    if (info.native) {
+      progress("Sending " + info.symbol + " into the escrow in one post-quantum transaction…");
+      return call(
+        [{ to: cfg.contract, data: fundSentData(row) }],
+        "fund",
+        undefined,
+        false,
+        [],
+        0n,
+        [bankSendMsg(qorAddress(wallet.address), qorAddress(cfg.contract), row.amount)],
+      );
+    }
+    const token = new Contract(asset, erc20, wallet);
+    const shortfall = units - (await token.balanceOf(wallet.address));
+    if (shortfall > 0n && !allowConversion)
+      throw Error("Not enough ERC-20 test " + info.symbol + ". Enable conversion or fund your ERC-20 balance.");
+    const conversion = shortfall > 0n ? convertFusd(qorAddress(wallet.address), wallet.address, asset, shortfall) : undefined;
+    const allowance = await token.allowance(wallet.address, cfg.contract);
+    progress("Approving and funding in one post-quantum transaction…");
+    return call(
+      [
+        { to: asset, data: tokenCalls.encodeFunctionData("approve", [cfg.contract, allowance + units]) },
+        { to: cfg.contract, data: fundData(row) },
+      ],
+      "fund",
+      conversion,
+      true,
+    );
+  }
+  async function call(calls, kind, conversion, withKem = false, after = [], extraGas = 0n, first = []) {
+    const before = [...first, ...(withKem ? await kemRegistration() : [])];
     return callEvm(wallet, api, progress, calls, kind, conversion, before, after, extraGas);
   }
   const scope = (targets, conversion) =>
@@ -335,6 +406,7 @@ const EVM_GAS = { claim: 600000n, claimV4: 1300000n, fund: 150000n, transfer: 80
       return external;
     },
     async fund(row, allowConversion = false) {
+      if (v5 && !external) return fundV5(row, allowConversion);
       const token = new Contract(cfg.token, erc20, wallet);
       const shortfall =
         BigInt(row.amount) - (await token.balanceOf(wallet.address));
@@ -431,12 +503,42 @@ const EVM_GAS = { claim: 600000n, claimV4: 1300000n, fund: 150000n, transfer: 80
     },
     async claim(row, a) {
       if (!local && !external) {
+        // V5 into a Pocket: create it first if it doesn't exist yet, in the same transaction.
+        if (v5 && a.pocketLimit) {
+          a.payTo = pocketFor(wallet.address);
+          const exists = (await provider.getCode(a.payTo)).length > 2;
+          const calls = [
+            ...(exists ? [] : [{ to: POCKET_FACTORY, data: createData(cfg.recoveryKeyHash, a.pocketLimit) }]),
+            { to: cfg.contract, data: await claimData(row, a) },
+          ];
+          progress((exists ? "Collecting into your Pocket" : "Creating your Pocket and collecting into it") + ", in one post-quantum transaction…");
+          return call(calls, v5 ? "claimV5" : v4 ? "claimV4" : "claim", undefined, true, [], exists ? 0n : 250000n);
+        }
         const calls = [{ to: cfg.contract, data: await claimData(row, a) }];
-        const kind = v4 ? "claimV4" : "claim";
+        const kind = v5 ? "claimV5" : v4 ? "claimV4" : "claim";
+        // V5, QOR or fETH: receive it as fUSD, swapped in QoreChain's own pool in
+        // the same transaction. Native QOR keeps 0.1 for fees.
+        const asset = (row.asset || FUSD).toLowerCase();
+        const route = !v5 || !a.stable ? null : asset === "0x" + "0".repeat(40) ? "qor" : asset === "0x02292293c13880a26242690eb70a0e42b8e91c28" ? "feth" : null;
+        if (route) {
+          const receive = BigInt(a.receive ?? row.amount);
+          const amountIn = route === "qor" ? receive - 100000n : toChain(row.asset, receive);
+          const stable = await stableMessages(qorAddress(wallet.address), wallet.address, api, route, amountIn, cfg.token);
+          if (stable.length) {
+            progress("Collecting and swapping it into test fUSD, in one post-quantum transaction…");
+            try {
+              return { ...(await call(calls, kind, undefined, true, stable, crossVmGas.swap + 250000n)), stable: true };
+            } catch (err) {
+              if (/already|collected|Payment closed|pending/i.test(err.message)) throw err;
+              progress("The pool refused the price; collecting without the swap…");
+            }
+          }
+          return call(calls, kind, undefined, true);
+        }
         // From 0.02 fUSD, the same transaction keeps 0.01 fUSD as QOR from
         // QoreChain's own pool, so the new wallet pays its own fees from its
         // first transaction. If the pool or the swap refuses, collect without it.
-        const swap = BigInt(row.amount) >= 20000n ? await feeSwapMessages(qorAddress(wallet.address), api, cfg.token) : [];
+        const swap = asset === FUSD.toLowerCase() && BigInt(a.receive ?? row.amount) >= 20000n ? await feeSwapMessages(qorAddress(wallet.address), api, cfg.token) : [];
         if (swap.length) {
           progress("Collecting, and keeping 0.01 fUSD as QOR for fees, in one post-quantum transaction…");
           try {
@@ -451,8 +553,51 @@ const EVM_GAS = { claim: 600000n, claimV4: 1300000n, fund: 150000n, transfer: 80
       return viaQorex(
         cfg.contract,
         await claimData(row, a),
-        v4 ? "claimV4" : "claim",
+        v5 ? "claimV5" : v4 ? "claimV4" : "claim",
       );
+    },
+    // V5 stream: pays whatever more has vested to the payout address. Anyone
+    // may send it; the money only ever goes to that address.
+    async withdraw(row) {
+      if (!v5) throw Error("Streams need the V5 escrow.");
+      progress("Withdrawing what has vested, in one post-quantum transaction…");
+      return call([{ to: cfg.contract, data: withdrawData(row.id) }], "withdraw");
+    },
+    // The recipient's Pocket: its address, fUSD, daily limit and what is left today.
+    async pocket() {
+      const address = pocketFor(wallet.address);
+      if ((await provider.getCode(address)).length <= 2) return { address, exists: false };
+      const p = new Contract(address, pocketCalls.fragments, provider);
+      const [limit, spent, day, balance] = await Promise.all([
+        p.dailyLimit(),
+        p.spentToday(),
+        p.day(),
+        new Contract(cfg.token, erc20, provider).balanceOf(address),
+      ]);
+      const today = BigInt(Math.floor(Date.now() / 86400000));
+      const used = day === today ? spent : 0n;
+      return { address, exists: true, limit, balance, left: limit > used ? limit - used : 0n };
+    },
+    // Out of the Pocket: the owner's ML-DSA-87 key signs the payment intent, and
+    // the same key's hybrid transaction submits it through a cross-VM call.
+    async pocketSend(to, amount) {
+      const address = pocketFor(wallet.address);
+      const nonce = await new Contract(address, pocketCalls.fragments, provider).nonce();
+      const deadline = BigInt(Math.floor(Date.now() / 1000) + 600);
+      const signature = hexlify(pqSign(nativeKeys(wallet).pqKey.secretKey, getBytes(sendMessage(address, nonce, deadline, to, amount))));
+      progress("Sending from your Pocket, in one post-quantum transaction…");
+      return call([{ to: address, data: sendData(to, amount, deadline, signature) }], "transfer", undefined, false, [], 600000n);
+    },
+    // V5 stream: the collecting wallet moves future payouts, for example back to itself
+    // when the first payout address can't receive the asset.
+    async redirect(row, payTo) {
+      if (!v5) throw Error("Streams need the V5 escrow.");
+      progress("Moving future payouts, in one post-quantum transaction…");
+      return call([{ to: cfg.contract, data: redirectData(row.id, payTo) }], "refund");
+    },
+    async balanceOf(asset) {
+      if (assetOf(asset)?.native) return provider.getBalance(wallet.address);
+      return new Contract(asset, erc20, provider).balanceOf(wallet.address);
     },
     // Bulk payouts (V4): approve the total once and fund every payment with one
     // fundMany call, in one hybrid-signed transaction.
@@ -471,7 +616,7 @@ const EVM_GAS = { claim: 600000n, claimV4: 1300000n, fund: 150000n, transfer: 80
         [
           // On top of any allowance set aside for assistant keys.
           { to: cfg.token, data: tokenCalls.encodeFunctionData("approve", [cfg.contract, allowance + total]) },
-          { to: cfg.contract, data: escrowV4.encodeFunctionData("fundMany", [rows.map((r) => [r.salt, r.amount, r.expiry, r.secretCommit])]) },
+          { to: cfg.contract, data: v5 ? fundManyDataV5(rows) : escrowV4.encodeFunctionData("fundMany", [rows.map((r) => [r.salt, r.amount, r.expiry, r.secretCommit])]) },
         ],
         // Measured: approve and fundMany for 3, with a conversion, used 1,066,430.
         500000n + 120000n * BigInt(rows.length),
