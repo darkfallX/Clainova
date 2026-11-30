@@ -10,6 +10,9 @@ import { smsChannel } from "./sms.mjs";
 import { createBait } from "./bait.mjs";
 import { createProbes } from "./probe.mjs";
 import { createWatch, DEPLOYED_AT } from "./watch.mjs";
+import { createAssistants } from "./assistants.mjs";
+import { Contract } from "ethers";
+import { evmAddress } from "../web/native.js";
 import { service, equal } from "./service.mjs";
 import { secret, now, requireThat } from "./common.mjs";
 
@@ -81,6 +84,18 @@ const probes =
       })
     : null;
 bait?.start();
+// Assistant keys: payouts from the organiser's wallet within a daily cap on QoreChain.
+const assistants =
+  !local && live?.relay
+    ? createAssistants({
+        store,
+        app,
+        live,
+        evmAddress,
+        budget: (account) =>
+          new Contract(app.token, ["function allowance(address,address) view returns (uint256)"], live.rpc).allowance(evmAddress(account), app.contract),
+      })
+    : null;
 // Watchtower: every hour, check on Diana that the escrow holds every open payment.
 const deployedAt = live && DEPLOYED_AT[String(env.ESCROW_ADDRESS || "").toLowerCase()];
 const watch = deployedAt ? createWatch({ escrow: live.escrow, rpc: live.rpc, fromBlock: deployedAt }) : null;
@@ -245,11 +260,11 @@ async function handle(req, res) {
       return;
     }
     const page =
-      ["/", "/try", "/try/send", "/try/steal", "/pilot", "/ledger", "/privacy", "/terms"].includes(pathname) ||
+      ["/", "/try", "/try/send", "/try/steal", "/pilot", "/ledger", "/assist", "/privacy", "/terms"].includes(pathname) ||
       /^\/c\/[\da-f]{64}\.[\da-f]{64}$/.test(pathname);
     // Split bundles have hashed names that change with every build.
     const chunk =
-      /^\/(wallet|chunk|proof|mobile)-[A-Z0-9]{8}\.js$/.test(pathname) &&
+      /^\/(wallet|chunk|proof|mobile|assistant|lib)-[A-Z0-9]{8}\.js$/.test(pathname) &&
       fs.existsSync(path.join("dist", pathname));
     requireThat(
       page || chunk || Object.hasOwn(staticFiles, pathname),
@@ -373,7 +388,15 @@ async function handle(req, res) {
     requireThat(fs.existsSync("submission/pilot.json"), "No record yet.", 404);
     data = JSON.parse(fs.readFileSync("submission/pilot.json", "utf8"));
   } else if (route === "GET /api/health") data = { ...(await app.health()), upSince };
-  else if (route === "GET /api/watch") {
+  else if (route === "POST /api/assistants") {
+    requireThat(owner, "Sign in as organiser.", 401);
+    requireThat(assistants, "Assistants need the Diana sponsor.", 409);
+    data = await assistants.pass(b);
+  } else if (req.method === "POST" && parts[1] === "assist" && assistants) {
+    if (parts[2] === "status") data = await assistants.status(b);
+    else if (parts[2] === "payments") data = await assistants.create(b);
+    else if (parts[2] === "fund") data = await assistants.fund(b);
+  } else if (route === "GET /api/watch") {
     requireThat(watch, "Page unavailable.", 404);
     if (!watch.report().checks.length) await watch.run();
     data = watch.report();
