@@ -1824,3 +1824,12 @@ dialog[open]::backdrop {
     display: none;
   }
 }
+/* A short amount typed inside a sentence, such as a Pocket's daily limit. */
+.check-row .inline-amount {
+  width: 4.5em;
+  height: 32px;
+  padding: 0 8px;
+  margin: 0 2px;
+  font: inherit;
+  text-align: right;
+}
