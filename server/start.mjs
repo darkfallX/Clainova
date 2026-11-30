@@ -14,6 +14,7 @@ import { createProbes } from "./probe.mjs";
 import { createWatch, DEPLOYED_AT } from "./watch.mjs";
 import { createPayoutProof } from "./payout.mjs";
 import { createSiwq } from "./siwq.mjs";
+import { simSwapFrom } from "./simswap.mjs";
 import { createAssistants } from "./assistants.mjs";
 import { Contract, ZeroAddress, keccak256 } from "ethers";
 import { evmAddress, qorAddress } from "../web/native.js";
@@ -115,6 +116,9 @@ channels.telegram
   ?.register(origin + "/api/telegram")
   .then(() => console.log("Telegram webhook registered."))
   .catch((e) => console.warn("Telegram webhook not registered: " + e.message));
+// The SIM-swap check before a code is sent, when a provider is configured.
+const simSwap = local ? null : simSwapFrom(env);
+if (simSwap) console.log("SIM-swap check: " + simSwap.name + ", " + simSwap.hours + " hours" + (simSwap.strict ? ", strict" : "") + ".");
 const app = service({
   store,
   authority: signer,
@@ -126,6 +130,7 @@ const app = service({
     cohort: env.COHORT === "field" ? "field" : "team",
     contract: local ? undefined : env.ESCROW_ADDRESS,
     channels,
+    simSwap,
   },
 });
 // Public bait wallets for /try/steal, attacked every hour on the live network.
@@ -489,7 +494,7 @@ async function handle(req, res) {
     // The outside test's record, rebuilt from Diana by scripts/pilot-report.mjs.
     requireThat(fs.existsSync("submission/pilot.json"), "No record yet.", 404);
     data = JSON.parse(fs.readFileSync("submission/pilot.json", "utf8"));
-  } else if (route === "GET /api/health") data = { ...(await app.health()), upSince, verifier: signer.where, ...(signer.cosigner ? { secondVerifier: signer.cosigner.where || "in-process" } : {}) };
+  } else if (route === "GET /api/health") data = { ...(await app.health()), upSince, verifier: signer.where, ...(simSwap ? { simSwap: simSwap.name } : {}), ...(signer.cosigner ? { secondVerifier: signer.cosigner.where || "in-process" } : {}) };
   else if (route === "POST /api/assistants") {
     requireThat(owner, "Sign in as organiser.", 401);
     requireThat(assistants, "Assistants need the Diana sponsor.", 409);
@@ -585,6 +590,8 @@ async function handle(req, res) {
       data = await app.operatorEvidence(owner, parts[2], b.kind, b.hash);
     else if (req.method === "POST" && action === "refund")
       data = await app.refund(owner, parts[2]);
+    else if (req.method === "POST" && action === "allow-sim")
+      data = await app.allowSim(owner, parts[2]);
     else if (req.method === "POST" && action === "note")
       data = await app.operatorNote(owner, parts[2], b.envelope);
   } else if (parts[1] === "invite") {
