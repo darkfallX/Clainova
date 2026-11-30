@@ -1776,3 +1776,13 @@ dialog[open]::backdrop {
   font: 500 15px/1.5 ui-monospace, "Cascadia Mono", Menlo, monospace;
   resize: vertical;
 }
+
+/* Recovery code: easy to copy onto paper, never cut mid-group. */
+.recovery-code {
+  font-size: 1.05rem;
+  letter-spacing: 0.06em;
+  line-height: 1.7;
+  word-break: normal;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
