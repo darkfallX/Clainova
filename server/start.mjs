@@ -267,7 +267,7 @@ async function handle(req, res) {
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader(
     "Content-Security-Policy",
-    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://evm-testnet.qore.host https://api-testnet.qore.host; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://evm-testnet.qore.host https://api-testnet.qore.host wss://rpc-testnet.qore.host; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   );
   const pathname = new URL(req.url, origin).pathname;
   // Rehearsal cookies and origin checks are bound to 127.0.0.1. Send a
