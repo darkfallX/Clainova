@@ -1,0 +1,17 @@
+# Two small Rust pieces for Clainova, sharing one lockfile and target folder.
+#   verifier     - the ML-DSA-87 attestation signer, run as its own process
+#   verify-wasm  - ML-DSA-87 verification compiled to WebAssembly for the browser
+[workspace]
+resolver = "2"
+members = ["verifier", "verify-wasm"]
+
+# The browser build: smallest code, no unwinding tables, one codegen unit.
+# Build it with `cargo build -p verify-wasm --target wasm32-unknown-unknown --profile wasm`.
+[profile.wasm]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+debug = false
