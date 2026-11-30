@@ -27,9 +27,14 @@ export function chainRead(action, value) {
     window: "/qorechain/pqc/v1/evm_window/",
     kem: "/qorechain/pqc/v1/kem/",
     bank: "/cosmos/bank/v1beta1/balances/",
+    // Keys linked to an account, and the spending rules that bound them.
+    authenticators: (v) => "/qorechain/abstractaccount/v1/accounts/" + v + "/authenticators",
+    rules: (v) => "/qorechain/abstractaccount/v1/accounts/" + v + "/spending_rules",
+    // "<qor1 account>/<key hex>": the nonce the key's next call must carry.
+    nonce: (v) => "/qorechain/abstractaccount/v1/auth_nonce/" + v,
   }[action];
   requireThat(prefix, "Unknown network read.");
-  return request(action, prefix + value);
+  return request(action, typeof prefix === "function" ? prefix(value) : prefix + value);
 }
 async function request(action, path, options = {}) {
   let res;
@@ -47,6 +52,9 @@ async function request(action, path, options = {}) {
     await new Promise((resolve) => setTimeout(resolve, 600));
   }
   if (res.status === 404 && action === "receipt") return { pending: true };
+  // An account that never linked a key has no abstract-account record yet.
+  if (res.status === 404 && action === "authenticators") return { authenticators: [] };
+  if (res.status === 404 && action === "rules") return { rules: [] };
   requireThat(
     res.ok,
     action === "account"
@@ -152,8 +160,39 @@ export function allowedTransaction(messages, contracts = {}) {
   return (
     (messages.length === 1 && SETUP_MESSAGES.includes(messages[0].typeUrl)) ||
     allowedCalls(messages, contracts) ||
-    allowedSwap(messages, contracts)
+    allowedSwap(messages, contracts) ||
+    allowedAssistant(messages, contracts)
   );
+}
+// An organiser linking an assistant key: the spending rule, the key, and
+// optionally the escrow approval the key will fund from, in one owner-signed
+// transaction. Or revoking a key on its own.
+const RULES = "/qorechain.abstractaccount.v1.MsgUpdateSpendingRules";
+const REGISTER = "/qorechain.abstractaccount.v1.MsgRegisterAuthenticator";
+const REVOKE = "/qorechain.abstractaccount.v1.MsgRevokeAuthenticator";
+export function allowedAssistant(messages, contracts = {}) {
+  if (messages.length === 1 && messages[0].typeUrl === REVOKE) return true;
+  if (messages[0]?.typeUrl !== RULES || messages[1]?.typeUrl !== REGISTER) return false;
+  const rest = messages.slice(2);
+  if (rest.length === 0) return true;
+  if (rest.length !== 1 || rest[0].typeUrl !== CROSS_VM || !contracts.escrow || !contracts.token) return false;
+  // The one extra message may only approve the escrow, from the same account.
+  try {
+    const msg = decodeCrossVm(rest[0].value);
+    const call = tokenAbi.parseTransaction({ data: "0x" + Buffer.from(msg.payload).toString("hex") });
+    const rules = fieldsOf(messages[0].value);
+    return (
+      getAddress(msg.target) === getAddress(contracts.token) &&
+      msg.targetVm === "evm" &&
+      !msg.funds &&
+      !msg.async &&
+      call?.name === "approve" &&
+      getAddress(call.args[0]) === getAddress(contracts.escrow) &&
+      Buffer.from(rules[1]).toString("utf8") === msg.sender
+    );
+  } catch {
+    return false;
+  }
 }
 const KEM = "/qorechain.pqc.v1.MsgRegisterKEMKey";
 // MsgRegisterKEMKey: sender, algorithm_id (2 is ML-KEM-1024), public_key.
