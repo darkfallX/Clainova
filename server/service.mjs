@@ -312,6 +312,9 @@ export function service({ store, authority, live, config, clock = now }) {
     chain,
     version,
     secretFor,
+    // The salt of a payment's phone commitment, derived from its id: payout
+    // proof gives it to the funding account only (server/siwq.mjs).
+    phoneSaltFor,
     token: FEST,
     sponsored: !!live?.sponsored,
     demo: !local && !!config.demo,
