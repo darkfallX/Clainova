@@ -269,7 +269,7 @@ function welcome() {
         "An organiser pays a phone number. The money waits in escrow on QoreChain until that person verifies a code and collects it into a new wallet with a post-quantum key. If nobody collects, the sender can get it back.",
       )}
       <div class="actions welcome-actions">
-        ${cfg.demoSend ? '<a class="button wide" href="/try/send">Try both sides on Diana <span class="arrow" aria-hidden="true">→</span></a>' : ""}
+        ${cfg.demoSend ? '<a class="button wide" href="/try/send">Try both sides on Diana</a>' : ""}
         <a class="${cfg.demoSend ? "secondary" : "button"} wide" href="/try">${cfg.demoSend ? "More ways to try it" : "Try it on Diana"}</a>
       </div>
       <p class="formnote">About two minutes. Real testnet transactions, test money. You need no password, phone or QOR.</p>
@@ -355,7 +355,7 @@ async function counter() {
           </select><input type="tel" required id="phone" autocomplete="tel" placeholder="801 234 5678" aria-describedby="phoneError"></div>
           <span class="field-error" id="phoneError" aria-live="polite"></span>
         </div>
-        <button class="primary wide">Continue <span class="arrow" aria-hidden="true">→</span></button>
+        <button class="primary wide">Continue</button>
       </form>
       <p class="formnote">Your recipient can create a wallet when they collect.${demoSend ? "" : ' <button type="button" class="linkish" id="bulkOpen">Pay several people</button>' + (local ? "" : ' · <button type="button" class="linkish" id="assistOpen">Assistants</button>')}</p>
     </section>
@@ -383,7 +383,7 @@ async function counter() {
           <div class="field"><label for="note">Payment note <span class="optional">(optional)</span></label><input id="note" maxlength="80" placeholder="Workshop speaker fee"></div>
           ${cfg.email && !demoSend ? '<div class="field"><label for="email">Also email the link to <span class="optional">(optional)</span></label><input id="email" type="email" maxlength="120" autocomplete="off" placeholder="name@example.com"><span class="helper">The code still goes to the phone. Email carries the link only.</span></div>' : ""}
         </details>
-        <button class="primary wide">Review payment <span class="arrow" aria-hidden="true">→</span></button>
+        <button class="primary wide">Review payment</button>
       </form>
       <p class="formnote">Unclaimed funds can be refunded after the deadline.</p>
     </section>`;
@@ -897,9 +897,9 @@ function issued(row) {
           .join("")}</ol>
         <div class="actions">${
           row.demo
-            ? (done ? "" : '<a class="button" target="_blank" href="/c/' + esc(row.link) + '">Open the invitation <span class="arrow" aria-hidden="true">→</span></a>')
+            ? (done ? "" : '<a class="button" target="_blank" href="/c/' + esc(row.link) + '">Open the invitation</a>')
             : local
-            ? '<a class="button" href="/c/' + esc(row.link) + '">Open recipient inbox <span class="arrow" aria-hidden="true">→</span></a>'
+            ? '<a class="button" href="/c/' + esc(row.link) + '">Open recipient inbox</a>'
             : ""
         }${row.demo ? "" : '<a class="secondary" href="/ledger">View ledger</a>'}${
           cfg.payoutProof && row.sender ? '<a class="secondary" href="/proof/' + esc(row.sender) + '">Payout proof</a>' : ""
@@ -1660,14 +1660,14 @@ function tryDemo() {
     ) +
       '<div class="copy"><p>Every step is a real transaction on Diana, QoreChain’s testnet, and at the end your browser asks the chain’s post-quantum checks itself. A normal recipient gets a code by SMS. Here the code is shown on the page. Test tokens have no cash value.</p><div class="actions">' +
       (cfg.demoSend
-        ? '<a class="button" href="/try/send">Send, then collect <span class="arrow" aria-hidden="true">→</span></a>'
+        ? '<a class="button" href="/try/send">Send, then collect</a>'
         : "") +
       // "Only collect" needs a pre-funded payment; a new server has none.
       (!cfg.demoSend || cfg.demoPool > 0
         ? action("take", cfg.demoSend ? "Only collect" : "Take a test payment", !cfg.demoSend)
         : "") +
       '<a class="secondary" href="/try/steal">Try to steal a wallet</a>' +
-      '</div><p class="formnote"><a href="/judges">Every claim, and how to check it</a> · <a href="/pilot">See real people’s payments</a></p></div>',
+      '</div><p class="formnote link-row"><a href="/judges">Every claim, and how to check it</a><a href="/pilot">See real people’s payments</a></p></div>',
     "try",
   );
   click("#take", async () => {
