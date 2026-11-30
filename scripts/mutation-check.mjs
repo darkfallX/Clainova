@@ -1,7 +1,8 @@
 // Mutation check: breaks one rule of the escrow at a time, runs the contract
 // tests, and expects them to fail. Shows the tests would catch a real bug.
 //   node scripts/mutation-check.mjs
-// It edits contracts/ClainovaClaims.sol (v2), ClainovaClaimsV3.sol and V4
+// It edits contracts/ClainovaClaims.sol (v2), ClainovaClaimsV3.sol, V4 and
+// ClainovaPocket.sol
 // in place for each run, always restores the original bytes, and then confirms
 // each file is unchanged.
 import fs from "node:fs";
@@ -52,11 +53,33 @@ const files = [
       ["v4: the sender tips itself", "if (msg.sender != payment.sender) {", "if (true) {"],
     ],
   ],
+  [
+    "contracts/ClainovaPocket.sol",
+    [
+      ["pocket: anyone may initialise", "msg.sender == factory && ", ""],
+      ["pocket: reentrancy guard removed", 'require(!locked, "Reentrant call");', ""],
+      ["pocket: the owner's signature not checked", "PQ.pqcVerify(key, signature, signed)", "true"],
+      ["pocket: an owner without a proven key accepted", "active && algorithm == 1 && proven, ", "true, "],
+      ["pocket: an intent works twice", "nonce++;", ""],
+      ["pocket: an expired recovery attestation accepted", 'require(block.timestamp <= deadline, "Signature expired");', ""],
+      ["pocket: the daily limit not checked", "spentToday + amount <= dailyLimit", "true"],
+      ["pocket: spending never resets", "spentToday = 0;", ""],
+      ["pocket: a raise needs no recovery attestation", "if (limit > dailyLimit) require(", "if (false) require("],
+      ["pocket: the recovery key changes without its attestation", "require(attested, ", "require(true, "],
+      ["pocket: the recovery key not bound", "keccak256(recoveryKey) == recoveryKeyHash && ", ""],
+      ["pocket: the recovery attestation not checked", "PQ.pqcVerify(recoveryKey, attestation, signed)", "true"],
+      ["pocket: a recovery attestation works twice", "recoveryNonce++;", ""],
+      ["pocket: a veto does not stop the recovery", "pendingOwner = address(0);", ""],
+      ["pocket: recovery without the 48-hour wait", "block.timestamp >= recoveryReadyAt", "true"],
+      ["pocket: the new owner needs no proven key", "_key(next);", ""],
+      ["pocket: ERC-1271 ignores the pocket's domain", "abi.encode(ERC1271, block.chainid, address(this), hash)", "abi.encodePacked(hash)"],
+    ],
+  ],
 ];
 const npx = process.platform === "win32" ? "npx.cmd" : "npx";
 let caught = 0,
   total = 0;
-// node scripts/mutation-check.mjs V4 checks one contract only.
+// node scripts/mutation-check.mjs V4 (or Pocket) checks one contract only.
 const only = process.argv[2];
 for (const [file, mutants] of files.filter(([f]) => !only || f.endsWith(only + ".sol"))) {
   const original = fs.readFileSync(file);
