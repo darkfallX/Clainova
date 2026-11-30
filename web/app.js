@@ -677,12 +677,47 @@ async function sendDemo(note) {
   await seal(el("#openPocket .press"));
   issued(funded);
 }
-// Shows the sender the collection as soon as Diana records it.
+// Live receipts: QoreChain's own transaction subscription (CometBFT websocket)
+// reports every cross-VM call to the escrow the moment its block commits.
+const CHAIN_WS = "wss://rpc-testnet.qore.host/websocket";
+function subscribeEscrow(onTx) {
+  if (local || !cfg.contract || typeof WebSocket === "undefined") return () => {};
+  let ws;
+  try {
+    ws = new WebSocket(CHAIN_WS);
+  } catch {
+    return () => {};
+  }
+  const query = "tm.event='Tx' AND crossvm_request.target_contract='" + cfg.contract + "'";
+  ws.onopen = () => ws.send(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "subscribe", params: { query } }));
+  ws.onmessage = (m) => {
+    try {
+      if (JSON.parse(m.data).result?.data) onTx();
+    } catch {}
+  };
+  ws.onerror = () => {};
+  return () => ws.close();
+}
+// Shows the sender the collection as soon as Diana records it: at once when
+// QoreChain reports a transaction to the escrow, and every 5 seconds anyway.
 function watchCollection(row) {
   let checks = 0,
-    waits = 0;
-  const timer = setInterval(async () => {
-    if (++checks > 150 || !el(".issued")) return clearInterval(timer);
+    waits = 0,
+    busy = false;
+  const live = el("#live");
+  const stop = subscribeEscrow(() => {
+    if (live) live.textContent = "QoreChain just reported a transaction to the escrow. Checking it…";
+    check();
+  });
+  const timer = setInterval(check, 5000);
+  async function check() {
+    if (busy) return;
+    if (++checks > 150 || !el(".issued")) {
+      clearInterval(timer);
+      stop();
+      return;
+    }
+    busy = true;
     try {
       const { row: latest } = await api("/api/try/sent", {});
       if (latest.state === row.state) return;
@@ -690,12 +725,15 @@ function watchCollection(row) {
       // only from the change, so the live check has a receipt to ask about.
       if (latest.evidence?.collection || ++waits > 8) {
         clearInterval(timer);
+        stop();
         issued(latest);
       }
     } catch {
       // The next check tries again.
+    } finally {
+      busy = false;
     }
-  }, 5000);
+  }
 }
 // Sealed notes between the organiser and the recipient after collection. Each
 // is sealed in this browser with QoreSeal (ML-KEM-1024) to both parties' keys
@@ -832,6 +870,7 @@ function issued(row) {
             ? '<a class="button" href="/c/' + esc(row.link) + '">Open recipient inbox <span class="arrow" aria-hidden="true">→</span></a>'
             : ""
         }${row.demo ? "" : '<a class="secondary" href="/ledger">View ledger</a>'}</div>
+        ${row.demo && !done && !local ? '<p class="formnote" id="live">Listening to QoreChain: this page updates the moment the collection lands on Diana.</p>' : ""}
         ${row.demo ? proof(row) : ""}
         <div id="pq"></div>
         <div id="notes"></div>
