@@ -418,3 +418,32 @@ test("refills the Only collect pool from slots that survive a restart", async ()
   const fourth = boot();
   assert.equal((await fourth.refillPool()).restored, 0);
 });
+
+test("a payout's sealed copy is kept for the organiser alone, and the readable number goes once it closes", async () => {
+  const chain = new Map();
+  const live = { read: async (id) => chain.get(id), send: async () => {}, accepted: "sent" };
+  const { app, store } = fixture(live);
+  const { deriveSealKeys, seal, open, envelopeToText, envelopeFromText } = await import("@qorechain/qoreseal");
+  const mine = deriveSealKeys({ mnemonic: Wallet.createRandom().mnemonic.phrase });
+  const theirs = deriveSealKeys({ mnemonic: Wallet.createRandom().mnemonic.phrase });
+  const NOTE = { chainId: "qorechain-diana", purpose: "clainova-payout-v1" };
+  const sealed = envelopeToText(
+    seal({ ...NOTE, recipients: [{ mlkemPublicKey: mine.mlkemPublicKey }], plaintext: new TextEncoder().encode('{"phone":"+2348012345678"}'), mode: "mlkem" }),
+  );
+  await assert.rejects(app.create("organiser", { phone: "+2348012345678", note: "Speaker", amount: "2", seconds: 86400, requestKey: randomUUID(), sender: Wallet.createRandom().address, sealed: "+2348012345678" }), /Invalid sealed copy/);
+  const row = await app.create("organiser", { phone: "+2348012345678", note: "Speaker", amount: "2", seconds: 86400, requestKey: randomUUID(), sender: Wallet.createRandom().address, sealed });
+  assert.equal(row.sealed, sealed);
+  assert.equal(row.phoneKept, true);
+  // Only the organiser's wallet opens it.
+  assert.match(new TextDecoder().decode(open({ ...NOTE, envelope: envelopeFromText(sealed), keys: mine })), /2348012345678/);
+  assert.throws(() => open({ ...NOTE, envelope: envelopeFromText(sealed), keys: theirs }));
+  // The public view never carries it.
+  chain.set(row.id, { ...row, amount: row.amount, expiry: row.expiry, sender: row.sender, state: "funded" });
+  await app.list("organiser");
+  assert.ok(store.get(row.id).phone, "kept while the payment can still be texted");
+  chain.set(row.id, { ...chain.get(row.id), state: "collected", destination: Wallet.createRandom().address });
+  const [after] = (await app.list("organiser")).rows;
+  assert.equal(store.get(row.id).phone, null);
+  assert.equal(after.phoneKept, false);
+  assert.equal(after.sealed, sealed);
+});
