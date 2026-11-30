@@ -323,7 +323,8 @@ async function handle(req, res) {
     const chunks = [];
     for await (const chunk of req) {
       size += chunk.length;
-      requireThat(size <= 24000, "Request too large.", 413);
+      // A key rotation carries two ML-DSA-87 keys and three signatures (about 26 KB).
+      requireThat(size <= 34000, "Request too large.", 413);
       chunks.push(chunk);
     }
     try {
