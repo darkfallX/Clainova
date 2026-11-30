@@ -33,8 +33,19 @@ export function createProbes({ escrow, signer, waiting, keyedWallet, version = 3
     // V5 binds the payment's phone commitment, and needs both verifier keys.
     const phoneCommit = version >= 5 ? (await escrow.payments(id)).phoneCommit : undefined;
     const signature = await signer.attest({ id, destination, deadline, payload, ...(phoneCommit ? { phoneCommit } : {}) });
-    const others = version >= 5 && signer.cosigner ? [await signer.cosigner.attest({ id, destination, deadline, payload, phoneCommit })] : [];
-    return { deadline, signature, others };
+    let others = [],
+      secondRefused = null;
+    if (version >= 5 && signer.cosigner) {
+      // The second key, on its own host, checks the request on Diana first and
+      // may refuse it; say so rather than fail the probe.
+      try {
+        others = [await signer.cosigner.attest({ id, destination, deadline, payload, phoneCommit })];
+      } catch (err) {
+        secondRefused = err.message;
+        others = ["0x" + "00".repeat(4627)];
+      }
+    }
+    return { deadline, signature, others, secondRefused };
   }
   const flip = (signature) => {
     const bytes = getBytes(signature);
@@ -76,8 +87,11 @@ export function createProbes({ escrow, signer, waiting, keyedWallet, version = 3
     async classical() {
       const id = await payment();
       const account = Wallet.createRandom().address;
-      const { deadline, signature, others } = await attestation(id, account);
-      return answer(() => claim(id, account, deadline, signature, { others }));
+      const { deadline, signature, others, secondRefused } = await attestation(id, account);
+      // The escrow checks the wallet's key before any attestation, so Diana's
+      // answer is about the key even when the second verifier already refused.
+      const refused = await answer(() => claim(id, account, deadline, signature, { others }));
+      return { ...refused, ...(secondRefused ? { also: "The second verifier, on its own host, had already refused to sign: this wallet has no possession-proven ML-DSA-87 key." } : {}) };
     },
     // Replays the guardian's real, already used freeze signature.
     async replay() {
