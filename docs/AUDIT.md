@@ -15,7 +15,7 @@ Stage 2 reviewed the exact v2 source (SHA-256 `8e428a194ac9287030b3411b0624a6321
 
 ## Where post-quantum checks happen
 
-The first three rows describe V4, the live contract since 29 November 2026. The test names are from `tests/contract/escrow-v4.cjs`.
+The first three rows describe V4, live from 29 to 30 November 2026; V5, live since 30 November, keeps all three and adds a second verifier key and a salted phone commitment ([v5.md](v5.md)). The test names are from `tests/contract/escrow-v4.cjs`.
 
 | Check | Where | What it protects | Tests |
 |---|---|---|---|
