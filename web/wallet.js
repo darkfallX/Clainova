@@ -1,5 +1,6 @@
 import {
   HDNodeWallet,
+  Wallet,
   Contract,
   Interface,
   decodeBase64,
@@ -39,7 +40,17 @@ import {
   recoveryKey,
   rotateToRecovery,
   useRecoveryKey,
+  sendMessages,
+  crossVmMsg,
 } from "./native.js";
+import {
+  assistantRule,
+  spendingRulesMsg,
+  registerAssistantMsg,
+  revokeAssistantMsg,
+  linkText,
+  approveData,
+} from "./assistant.js";
 import {
   generatePqcRecoveryCode,
   isValidRecoveryCode,
@@ -338,24 +349,21 @@ const EVM_GAS = { claim: 600000n, claimV4: 1300000n, fund: 150000n, transfer: 80
               shortfall,
             )
           : undefined;
-      const approval =
-        (await token.allowance(wallet.address, cfg.contract)) <
-        BigInt(row.amount);
+      const allowance = await token.allowance(wallet.address, cfg.contract);
+      const approval = allowance < BigInt(row.amount);
       if (!external) {
         progress("Approving and funding in one post-quantum transaction…");
+        // Approves on top of what is already approved, so an allowance set
+        // aside for assistant keys is still there after this payment.
         return call(
           [
-            ...(approval
-              ? [
-                  {
-                    to: cfg.token,
-                    data: tokenCalls.encodeFunctionData("approve", [
-                      cfg.contract,
-                      row.amount,
-                    ]),
-                  },
-                ]
-              : []),
+            {
+              to: cfg.token,
+              data: tokenCalls.encodeFunctionData("approve", [
+                cfg.contract,
+                allowance + BigInt(row.amount),
+              ]),
+            },
             {
               to: cfg.contract,
               data: fundData(row),
@@ -373,6 +381,43 @@ const EVM_GAS = { claim: 600000n, claimV4: 1300000n, fund: 150000n, transfer: 80
       }
       progress("Funding escrow…");
       return viaQorex(cfg.contract, fundData(row), "fund");
+    },
+    // Assistant keys (organiser): link a new key with a daily cap, set the
+    // escrow allowance it funds from, list and revoke keys.
+    async linkAssistant({ label, cap, days }) {
+      if (local || external) throw Error("Assistant keys need a Clainova wallet on Diana.");
+      const account = qorAddress(wallet.address);
+      const assistant = Wallet.createRandom();
+      const proof = await assistant.signMessage(linkText(account, assistant.address));
+      const expiry = BigInt(Math.floor(Date.now() / 1000) + days * 86400);
+      const token = new Contract(cfg.token, erc20, wallet);
+      const allowance = await token.allowance(wallet.address, cfg.contract);
+      progress("Linking the assistant key on QoreChain…");
+      const { hash } = await sendMessages(
+        wallet,
+        api,
+        progress,
+        [
+          spendingRulesMsg(account, assistantRule(cap, cfg.token, cfg.contract)),
+          registerAssistantMsg({ account, assistant: assistant.address, expiry, label, proof }),
+          // QoreChain counts an approval as outflow, so the organiser approves
+          // the escrow for the whole budget here and the assistant never does.
+          crossVmMsg(account, cfg.token, approveData(cfg.contract, allowance + cap * BigInt(days))),
+        ],
+        900000n,
+        "assistant link",
+      );
+      return { hash, account, address: assistant.address, privateKey: assistant.privateKey, expiry: Number(expiry) };
+    },
+    async assistants() {
+      if (local || external) return [];
+      const { authenticators = [] } = await api("/api/native/authenticators/" + qorAddress(wallet.address));
+      return authenticators.filter((a) => a.scheme === "secp256k1");
+    },
+    async revokeAssistant(address) {
+      const account = qorAddress(wallet.address);
+      progress("Revoking the assistant key on QoreChain…");
+      return sendMessages(wallet, api, progress, [revokeAssistantMsg(account, address)], 400000n, "assistant revoke");
     },
     recoveryStatus: () => recovery.status(),
     makeRecoveryCode: () => recovery.generate(),
@@ -414,11 +459,12 @@ const EVM_GAS = { claim: 600000n, claimV4: 1300000n, fund: 150000n, transfer: 80
       if (shortfall > 0n && !allowConversion)
         throw Error("Insufficient ERC-20 test fUSD. Enable faucet conversion or fund your ERC-20 balance.");
       const conversion = shortfall > 0n ? convertFusd(qorAddress(wallet.address), wallet.address, cfg.token, shortfall) : undefined;
-      const approval = (await token.allowance(wallet.address, cfg.contract)) < total;
+      const allowance = await token.allowance(wallet.address, cfg.contract);
       progress("Funding " + rows.length + " payments in one post-quantum transaction…");
       return call(
         [
-          ...(approval ? [{ to: cfg.token, data: tokenCalls.encodeFunctionData("approve", [cfg.contract, total]) }] : []),
+          // On top of any allowance set aside for assistant keys.
+          { to: cfg.token, data: tokenCalls.encodeFunctionData("approve", [cfg.contract, allowance + total]) },
           { to: cfg.contract, data: escrowV4.encodeFunctionData("fundMany", [rows.map((r) => [r.salt, r.amount, r.expiry, r.secretCommit])]) },
         ],
         // Measured: approve and fundMany for 3, with a conversion, used 1,066,430.
