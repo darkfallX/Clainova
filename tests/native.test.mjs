@@ -371,3 +371,20 @@ test("the relay forwards a key rotation alone, within its size limit, and still 
   assert.equal(allowedTransaction([{ typeUrl: "/cosmos.bank.v1beta1.MsgSend", value: new Uint8Array() }], {}), false);
   assert.equal(nativeGas.rotate, 600000n);
 });
+
+// The fee swap inside the claim: the relay takes exactly a claim followed by the
+// fee swap from the same account, and nothing else shaped like it.
+import { allowedClaimWithSwap } from "../server/native.mjs";
+test("a claim may carry the fee swap, but a deposit or another account's swap may not", () => {
+  const keys = nativeKeys(Wallet.createRandom());
+  const v4 = new Interface(["function claim(bytes32,uint64,bytes32,bytes[],bytes)", "function fund(bytes32,uint128,uint64,bytes32)"]);
+  const claimCall = crossVmMsg(keys.account, ESCROW, v4.encodeFunctionData("claim", ["0x" + "11".repeat(32), 1, "0x" + "22".repeat(32), ["0x"], "0x"]));
+  const fundCall = crossVmMsg(keys.account, ESCROW, v4.encodeFunctionData("fund", ["0x" + "11".repeat(32), 1, 2, "0x" + "22".repeat(32)]));
+  const swap = (account) => [convertErc20Msg(account, FEST, 10000), swapMsg(account, FEST, 10000, 900000)];
+  const c = { escrow: ESCROW, token: FEST };
+  assert.equal(allowedClaimWithSwap([claimCall, ...swap(keys.account)], c), true);
+  assert.equal(allowedClaimWithSwap([fundCall, ...swap(keys.account)], c), false);
+  assert.equal(allowedClaimWithSwap([claimCall, ...swap(nativeKeys(Wallet.createRandom()).account)], c), false);
+  assert.equal(allowedClaimWithSwap([claimCall, swapMsg(keys.account, FEST, 10000, 900000)], c), false);
+  assert.equal(allowedClaimWithSwap([claimCall, ...swap(keys.account), claimCall], c), false);
+});
