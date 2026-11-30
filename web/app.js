@@ -167,7 +167,69 @@ function bindWallet(next) {
       file ? await file.text() : undefined,
     );
     status("");
+    // A backup restored after a recovery code was added can't sign without it.
+    if (!local && (await wallet.recoveryStatus().catch(() => "")) === "needed") await askRecoveryCode();
     await next();
+  });
+}
+function askRecoveryCode() {
+  return new Promise((resolve) => {
+    modal(
+      "Enter your recovery code",
+      '<p>This wallet is protected by a recovery code, so QoreChain only accepts its post-quantum key. Type the code you wrote down. It starts with QRC1.</p><form id="codeForm" class="formstack"><div class="field"><label for="recoveryCode">Recovery code</label><input id="recoveryCode" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="QRC1-…" required></div><button class="primary">Use this code</button></form>',
+    );
+    on("#codeForm", "submit", async () => {
+      await wallet.restoreWithCode(el("#recoveryCode").value);
+      close();
+      status("Recovery code accepted. This wallet works on this device again.", 6000);
+      resolve();
+    });
+  });
+}
+// Moves a collected wallet's post-quantum key onto a recovery code (MsgRotatePQCKey).
+async function recoveryCard() {
+  const state = await wallet.recoveryStatus().catch(() => "unavailable");
+  if (state === "unavailable" || !el("#follow")) return;
+  el("#follow").insertAdjacentHTML(
+    "beforeend",
+    '<div class="step" id="recoveryStep"><h3>Recovery code</h3><p class="helper">' +
+      (state === "protected"
+        ? "Protected. QoreChain accepts this wallet’s post-quantum signature only from the key in your recovery code. To open the wallet on another device you need your backup file and your recovery code."
+        : state === "needed"
+          ? "This wallet is protected by a recovery code that this device doesn’t have yet."
+          : "Right now your backup file alone can rebuild this wallet. A recovery code is a second secret you write on paper. Once you add it, QoreChain accepts this wallet’s post-quantum signature only from the key in that code, so someone who copies your backup file still can’t spend.") +
+      "</p>" +
+      (state === "open" ? action("makeCode", "Make my recovery code") : state === "needed" ? action("enterCode", "Enter my recovery code") : "") +
+      "</div>",
+  );
+  click("#enterCode", async () => {
+    await askRecoveryCode();
+    await collect();
+  });
+  click("#makeCode", async () => {
+    // The move costs about 0.075 test QOR in fees.
+    if (Number(await wallet.gas()) / 1e18 < 0.08)
+      throw Error("Adding a recovery code needs 0.08 test QOR for the fee. Swap a little fUSD for fees first.");
+    const code = await wallet.makeRecoveryCode();
+    const last = code.split("-").pop();
+    modal(
+      "Your recovery code",
+      '<p>Write it on paper and keep it apart from your backup file. Clainova can’t show it again or reset it.</p><p class="code recovery-code" id="codeText">' +
+        esc(code) +
+        '</p><form id="protectForm" class="formstack"><div class="field"><label for="lastGroup">Type the last four characters to confirm</label><input id="lastGroup" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="4" required></div><button class="primary">Protect my wallet</button></form>',
+    );
+    on("#protectForm", "submit", async () => {
+      const typed = el("#lastGroup").value.trim().toUpperCase();
+      if (typed !== last) {
+        el("#lastGroup").setAttribute("aria-invalid", "true");
+        el("#lastGroup").focus();
+        throw Error("That doesn’t match the last four characters of your code.");
+      }
+      const { hash } = await wallet.protectWithCode(code);
+      close();
+      await collect();
+      status("Protected. Your post-quantum key now comes from your recovery code. Transaction " + hash.slice(0, 10) + "…", 9000);
+    });
   });
 }
 async function signIn(next) {
@@ -501,7 +563,7 @@ async function counter() {
           (local
             ? "This rehearsal uses a local inbox and test ledger. No SMS is sent."
             : demoSend
-            ? "Clainova sends your wallet 1 test fUSD and 0.3 test QOR. Your wallet then funds the escrow on Diana itself. Test tokens have no cash value."
+            ? "Clainova sends your wallet 1 test fUSD and 0.4 test QOR. Your wallet then funds the escrow on Diana itself. Test tokens have no cash value."
             : "The wallet funds escrow before Clainova sends the SMS. The approval and deposit go in one post-quantum transaction of about 0.09 test QOR, plus 0.05 to register the key the first time.") +
           "</p>" +
           (!local ? walletBox() + (demoSend ? "" : convertChoice()) : "") +
@@ -1129,6 +1191,7 @@ async function collect() {
           );
         });
       }
+      if (!local && !wallet.external) await recoveryCard();
     }
     return;
   }
