@@ -1,0 +1,24 @@
+{
+  "network": "qorechain-diana",
+  "chainId": 9800,
+  "contract": "ClainovaPocketFactory",
+  "source": "contracts/ClainovaPocket.sol",
+  "purpose": "One ClainovaPocket per owner account (EIP-1167 clone at a CREATE2 address): fUSD under a daily limit, spent only with the owner's ML-DSA-87 signature, recoverable after a fresh phone check and a 48-hour veto window. A recipient can create theirs and collect a V5 payment into it in one hybrid-signed transaction.",
+  "factory": "0xDA6426D73C187264376d178f3c2A61b4c11A3b6A",
+  "implementation": "0x3E0cba665666c7a8BB6578BA0330bbd712b7fb02",
+  "token": "0x97143B771D34ddb9130b807b135Ae675A5a963CA",
+  "deployer": "0x2F3AF6B4BAccf904Ea23F2600f8f1E10b221F6Ec",
+  "window": {
+    "hash": "15BB2FF70DD0B5D697C37855D9B679948FB63EEAAEB0B26A9B41A374E9FBEACB",
+    "height": 11026679,
+    "messages": ["MsgOpenEVMWindow"]
+  },
+  "deployment": {
+    "hash": "0x752341b3ee4342185727ea6b9128ecfdd69f6b9d3ee06b4ffafb3c0f77ac3859",
+    "block": 11026683,
+    "gasLimit": 2600000,
+    "feeTestQor": "0.230679",
+    "runtimeCodeKeccak256": "0xf5a498a3e1986b5cd861cf181f52a3225ba4495c4dec9beaa2972739a13c5a9c",
+    "note": "2,050,480 gas measured locally before deploying."
+  }
+}
