@@ -572,7 +572,7 @@ async function counter() {
         status("Creating " + items.length + " invitations…");
         const rows = [];
         for (const [i, x] of items.entries())
-          rows.push(await api("/api/payments", { phone: x.phone, amount: x.amount, note: x.note, seconds: 604800, requestKey: keys[i], sender: wallet.current?.address }));
+          rows.push(await api("/api/payments", { phone: x.phone, amount: x.amount, note: x.note, seconds: 604800, requestKey: keys[i], sender: wallet.current?.address, sealed: sealedCopy(x) }));
         if (!local) {
           const drafts = rows.filter((r) => r.state === "draft");
           if (drafts.length) {
@@ -643,6 +643,7 @@ async function counter() {
           ...b,
           requestKey,
           sender: wallet.current?.address,
+          sealed: sealedCopy(b),
         });
         if (!local) {
           if (row.state === "draft") {
@@ -930,6 +931,13 @@ function proof(row) {
     '<p class="formnote">Switch the explorer to Testnet to see them.</p>'
   );
 }
+// The organiser's own copy of a payout (number, amount, note), sealed in this
+// browser to the wallet's ML-KEM-1024 key. The server keeps it but cannot open
+// it, and drops its own readable number once the payment closes.
+function sealedCopy(p) {
+  if (local || !wallet.current || !wallet.canSeal) return undefined;
+  return wallet.sealForMe(JSON.stringify({ phone: p.phone, amount: String(p.amount), note: p.note || "" }));
+}
 async function ledger() {
   if (!cfg.session) return signIn(ledger);
   const { rows, returning } = await api("/api/payments");
@@ -997,6 +1005,7 @@ async function ledger() {
       '</div><div class="actions">' +
       action("refresh", "Refresh ledger") +
       (rows.length ? action("csv", "Download CSV") : "") +
+      (rows.some((r) => r.sealed) ? action("openSealed", "Open sealed details") : "") +
       "</div>",
     "ledger",
   );
@@ -1014,6 +1023,27 @@ async function ledger() {
       .forEach((n) => countUp(n, Number(n.dataset.count), (x) => String(Math.round(x)), 700));
   stagger([...document.querySelectorAll(".entry")]);
   click("#refresh", ledger);
+  click("#openSealed", async () => {
+    if (!wallet.current) {
+      modal("Open sealed details", '<p class="helper">The details are sealed to your organiser wallet. Unlock it to open them in this browser.</p>' + walletBox());
+      bindWallet(async () => {
+        close();
+        el("#openSealed")?.click();
+      });
+      return;
+    }
+    let opened = 0;
+    rows.forEach((r, i) => {
+      if (!r.sealed) return;
+      const plain = wallet.openForMe(r.sealed);
+      if (!plain) return;
+      const d = JSON.parse(plain);
+      const line = document.querySelectorAll(".log .entry p")[i];
+      if (line) line.textContent = d.phone + " · " + r.id.slice(2, 10) + " · opened from your sealed copy";
+      opened++;
+    });
+    status(opened ? opened + " sealed cop" + (opened === 1 ? "y" : "ies") + " opened in this browser. The server can’t read them." : "None of these copies was sealed to this wallet.", 8000);
+  });
   // An accounting export of every receipt. No phone numbers: the masked one only.
   click("#csv", () => {
     const iso = (t) => (t ? new Date(t * 1000).toISOString() : "");
