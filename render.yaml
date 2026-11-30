@@ -24,6 +24,7 @@ services:
         - contracts/**
         - releases/**
         - scripts/release.mjs
+        - foundry.toml
     healthCheckPath: /api/health
     envVars:
       - key: MODE
