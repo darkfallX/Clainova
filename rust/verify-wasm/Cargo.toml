@@ -1,0 +1,16 @@
+[package]
+name = "verify-wasm"
+version = "0.1.0"
+edition = "2021"
+description = "ML-DSA-87 signature verification for the browser, as a plain WebAssembly module."
+license = "MIT"
+publish = false
+
+[lib]
+# cdylib for the .wasm; rlib so `cargo test` can run the tests natively.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Verification only: no randomness, no PKCS#8, no key generation needed at run time.
+ml-dsa = { version = "=0.1.2", default-features = false }
+
