@@ -1324,21 +1324,21 @@ async function collect() {
       stamp(el(".press"));
     }
     bindWallet(collect);
-    // Collected into the recipient's Pocket: what it holds, today's room, and a send.
+    // Collected into the recipient's Vault (ClainovaPocket): what it holds, today's room, and a send.
     if (!local && r.payTo && r.payTo !== r.destination && wallet.current?.address === r.destination)
       wallet
         .pocket()
         .then((p) => {
           if (!p.exists || p.address !== r.payTo) return;
           el("#pocketCard").innerHTML =
-            '<div class="step"><h3>Your Pocket</h3>' +
+            '<div class="step"><h3>Your Vault</h3>' +
             summary([
               ["Holds", money(Number(p.balance)) + " test fUSD"],
               ["Daily limit", money(Number(p.limit)) + " test fUSD"],
               ["Left today", money(Number(p.left)) + " test fUSD"],
               ["Address", short(p.address)],
             ]) +
-            '<form class="formstack" id="pocketOut"><div class="field"><label for="pTo">Send to</label><input required id="pTo" placeholder="0x…"></div><div class="field"><label for="pAmount">Amount in test fUSD</label><input id="pAmount" required inputmode="decimal" value="1"></div><button class="primary">Send from Pocket</button></form></div>';
+            '<form class="formstack" id="pocketOut"><div class="field"><label for="pTo">Send to</label><input required id="pTo" placeholder="0x…"></div><div class="field"><label for="pAmount">Amount in test fUSD</label><input id="pAmount" required inputmode="decimal" value="1"></div><button class="primary">Send from Vault</button></form></div>';
           on("#pocketOut", "submit", async () => {
             const to = el("#pTo").value.trim(),
               value = el("#pAmount").value.trim();
@@ -1347,7 +1347,7 @@ async function collect() {
             const units = BigInt(Math.round(Number(value) * 1e6));
             if (units > p.left) throw Error("That is over what is left of today’s limit (" + money(Number(p.left)) + " test fUSD).");
             const tx = await wallet.pocketSend(to, units);
-            status("Sent from your Pocket. Transaction " + tx.hash.slice(0, 10) + "…", 9000);
+            status("Sent from your Vault. Transaction " + tx.hash.slice(0, 10) + "…", 9000);
             await collect();
           });
         })
@@ -1565,9 +1565,9 @@ async function collect() {
               ? '<label class="check-row"><input type="checkbox" id="stable"> Receive it as test fUSD, swapped in QoreChain’s own pool in the same transaction (at most 3% below the quote)</label>'
               : "") +
             (symbol(r) === "fUSD"
-              ? '<label class="check-row"><input type="checkbox" id="pocket"> Keep it in my Pocket, with at most <input id="pocketLimit" class="inline-amount" inputmode="decimal" value="5" aria-label="Daily limit in test fUSD"> test fUSD a day</label><p class="helper">A Pocket is a small contract only your post-quantum key can spend from, within its daily limit. A stolen phone or password can then lose at most that much a day.</p>'
+              ? '<label class="check-row"><input type="checkbox" id="pocket"> Keep it in my Vault, with at most <input id="pocketLimit" class="inline-amount" inputmode="decimal" value="5" aria-label="Daily limit in test fUSD"> test fUSD a day</label><p class="helper">A Vault is a small contract only your post-quantum key can spend from, within its daily limit. A stolen phone or password can then lose at most that much a day.</p>'
               : "") +
-            '<details class="payment-options"><summary>Collect into another address</summary><div class="field"><label for="payTo">Payout address <span class="optional">(optional)</span></label><input id="payTo" autocomplete="off" placeholder="0x… such as your ClainovaPocket"><span class="helper">Your own post-quantum signature names this address, so nobody can change it. Leave it empty to collect into this wallet.</span></div></details>'
+            '<details class="payment-options"><summary>Collect into another address</summary><div class="field"><label for="payTo">Payout address <span class="optional">(optional)</span></label><input id="payTo" autocomplete="off" placeholder="0x… such as your Vault"><span class="helper">Your own post-quantum signature names this address, so nobody can change it. Leave it empty to collect into this wallet.</span></div></details>'
           : "") +
         action("approve", "Approve and collect", true),
     );
