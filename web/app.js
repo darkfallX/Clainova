@@ -1712,7 +1712,36 @@ async function start() {
   if (currentPath === "/privacy" || currentPath === "/terms") return legal();
   return counter();
 }
+// Installable app: a service worker on the hosted site keeps the shell for
+// offline starts, and phones that support it get an "Install app" button.
+if ("serviceWorker" in navigator && location.protocol === "https:")
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+let installPrompt = null;
+addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  installPrompt = e;
+  el("#install").hidden = false;
+});
+el("#install")?.addEventListener("click", async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice.catch(() => {});
+  installPrompt = null;
+  el("#install").hidden = true;
+});
+addEventListener("appinstalled", () => (el("#install").hidden = true));
 start().catch((err) => {
+  if (!navigator.onLine) {
+    main(
+      title(
+        "You’re offline.",
+        "Clainova needs a connection to send or collect, because every step is a transaction on QoreChain. Your wallet stays safe on this device. This page reloads by itself when you’re back online.",
+      ),
+      "error",
+    );
+    addEventListener("online", () => location.reload(), { once: true });
+    return;
+  }
   main(
     title("Unable to open this page.", esc(err.message)) +
       '<a class="secondary" href="">Retry</a>',
