@@ -14,7 +14,7 @@ const Z3 = process.env.Z3 || "z3";
 const TIMEOUT = Number(process.env.SMT_TIMEOUT || 120000);
 const targets = process.argv.slice(2).length
   ? process.argv.slice(2)
-  : ["contracts/ClainovaClaimsV4.sol:ClainovaClaimsV4", "contracts/ClainovaPocket.sol:ClainovaPocket"];
+  : ["contracts/ClainovaClaimsV4.sol:ClainovaClaimsV4", "contracts/ClainovaClaimsV5.sol:ClainovaClaimsV5", "contracts/ClainovaPocket.sol:ClainovaPocket"];
 
 // Properties, as assert statements put into an in-memory copy of the real source
 // just before the line named. The files on disk are never changed, and a line
@@ -30,6 +30,33 @@ const PROPERTIES = {
       "a refund tip never exceeds the cap or the payment, and the sender never tips itself",
       '        if (tip > 0) _call(abi.encodeCall(IFestUSD.transfer, (msg.sender, tip)), "Tip failed");',
       "        assert(tip <= REFUND_TIP_CAP && tip <= payment.amount && (msg.sender != payment.sender || tip == 0));",
+    ],
+  ],
+  // Tried for V5 and left out: "paid + amount <= amount" in _release and "vested <= amount"
+  // in _vested are proved inside withdraw and vested() but come back inconclusive inside
+  // claim (BMC unrolls the message builders' loops and loses the storage pointer), and
+  // "held[asset] >= amount" in refund needs an invariant across calls, which BMC can't
+  // assume (it starts from any state). tests/foundry/ClainovaV5.t.sol checks all three.
+  "contracts/ClainovaClaimsV5.sol": [
+    [
+      "v5: a payment is never collected at or after its expiry, so it can't be both collected and refunded",
+      '        require(keccak256(abi.encodePacked(secret)) == p.secretCommit, "Wrong link secret");',
+      "        assert(p.state == State.Funded && block.timestamp < p.expiry);",
+    ],
+    [
+      "v5: a refund tip is 0.5% of the payment at most, and the sender never tips itself",
+      '        if (tip > 0) _send(p.asset, msg.sender, tip, "Tip failed");',
+      "        assert(tip <= p.amount / 200 && (msg.sender != p.sender || tip == 0));",
+    ],
+    [
+      "v5: native funding books exactly the QOR attached, and a token funding takes none",
+      "        held[asset] += total;",
+      "        assert(msg.value == (asset == address(0) ? total : 0));",
+    ],
+    [
+      "v5: fundSent books only QOR the escrow holds beyond what it owes",
+      "        held[address(0)] += d.amount;",
+      "        assert(address(this).balance - held[address(0)] >= d.amount);",
     ],
   ],
   "contracts/ClainovaPocket.sol": [
