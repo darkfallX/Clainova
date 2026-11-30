@@ -166,6 +166,10 @@ export const crossVmGas = {
   // ClainovaClaimsV4 checks two ML-DSA-87 signatures: 1,245,922 measured on Diana
   // (FFBF8FE5…01AB), and about 75k more with the encryption-key registration.
   claimV4: 1350000n,
+  // ClainovaClaimsV5 on Diana checks three: two verifier keys and the recipient's.
+  claimV5: 2000000n,
+  // A V5 stream withdrawal: 517,844 measured on Diana for native QOR.
+  withdraw: 800000n,
   fund: 750000n,
   refund: 500000n,
   transfer: 400000n,
@@ -222,6 +226,45 @@ export function swapMsg(account, token, amount, minOut) {
     .string(String(minOut))
     .finish();
   return { typeUrl: "/qorechain.amm.v1.MsgSwapExactIn", value };
+}
+// Any MsgSwapExactIn: pool, what goes in, what comes out, and a floor.
+export function swapExactInMsg(account, pool, denomIn, amount, denomOut, minOut) {
+  const coin = Coin.encode({ denom: denomIn, amount: String(amount) }).finish();
+  const value = BinaryWriter.create()
+    .uint32(10)
+    .string(account)
+    .uint32(16)
+    .uint64(pool)
+    .uint32(26)
+    .bytes(coin)
+    .uint32(34)
+    .string(denomOut)
+    .uint32(42)
+    .string(String(minOut))
+    .finish();
+  return { typeUrl: "/qorechain.amm.v1.MsgSwapExactIn", value };
+}
+// Collect as stable money: a QOR payment swaps in the fUSD/QOR pool (2), an
+// fETH payment converts to the bank coin and swaps in the fETH/fUSD pool (3).
+// Either way the fUSD coin is converted back to the ERC-20 the wallet shows.
+// fBTC's only fUSD pool is too shallow to use, so it stays fBTC.
+export const STABLE_ROUTES = {
+  qor: { pool: 2n, denomIn: "uqor" },
+  feth: { pool: 3n, denomIn: "erc20:0x02292293c13880a26242690eb70a0e42B8E91c28", token: "0x02292293c13880a26242690eb70a0e42B8E91c28" },
+};
+export async function stableMessages(account, evm, api, route, amountIn, fusd) {
+  const r = STABLE_ROUTES[route];
+  if (!r || amountIn <= 0n) return [];
+  const quote = await api("/api/native/stable/" + route + "-" + amountIn).catch(() => ({}));
+  const expected = BigInt(quote.amount_out || 0);
+  if (expected <= 0n) return [];
+  // Accept at most 3% below the quote; the chain refuses the whole transaction otherwise.
+  const minOut = (expected * 97n) / 100n;
+  return [
+    ...(r.token ? [convertErc20Msg(account, r.token, amountIn)] : []),
+    swapExactInMsg(account, r.pool, r.denomIn, amountIn, "erc20:" + fusd, minOut),
+    convertFusd(account, evm, fusd, minOut),
+  ];
 }
 export function signedCalls(keys, info, messages, gasLimit) {
   const { classicalKey, pqKey } = keys;
@@ -283,7 +326,8 @@ async function submit(keys, api, build, what) {
   const hash = response.tx_response.txhash;
   for (let i = 0; i < 30; i++) {
     await new Promise((resolve) => setTimeout(resolve, 1000));
-    const result = await api("/api/native/receipt/" + hash);
+    // A failed check (Diana's REST briefly unavailable) is the same as "not yet".
+    const result = await api("/api/native/receipt/" + hash).catch(() => ({}));
     if (result.tx_response) {
       if (Number(result.tx_response.code) !== 0)
         throw Error(
@@ -437,6 +481,14 @@ export function recipientClaimText(id, destination, deadline, contract, evmChain
     " before " + String(deadline) +
     " (contract " + contract.toLowerCase() + ", chain " + String(evmChainId) + ")"
   );
+}
+// V5: the sentence also names the payout address (escrow5.js claimText).
+export const claimBytesV5 = (text) => messagePqSignBytes(chainId, text);
+// /cosmos.bank.v1beta1.MsgSend of uqor, for native QOR into the V5 escrow.
+export function bankSendMsg(from, to, uqor) {
+  const coin = Coin.encode({ denom: "uqor", amount: String(uqor) }).finish();
+  const value = BinaryWriter.create().uint32(10).string(from).uint32(18).string(to).uint32(26).bytes(coin).finish();
+  return { typeUrl: "/cosmos.bank.v1beta1.MsgSend", value };
 }
 export const recipientClaimBytes = (id, destination, deadline, contract, evmChainId = 9800) =>
   messagePqSignBytes(chainId, recipientClaimText(id, destination, deadline, contract, evmChainId));
