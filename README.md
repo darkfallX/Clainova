@@ -156,7 +156,7 @@ These were **team runs**: the team operated every wallet. For use by people outs
 
 A server started with `DEMO_PAYMENTS=on` serves `/try`. It offers two ways in, and every step is a real transaction on Diana.
 
-- **Send, then collect.** The visitor is the organiser. They create a sender wallet in the browser, the sponsor gives it 1 test fUSD and 0.3 test QOR, and that wallet registers its key, converts, opens a window and funds the escrow. Then they open the invitation and collect it with a second, separate wallet. The sender's page updates when Diana records the collection and links both transactions. This needs a sponsor.
+- **Send, then collect.** The visitor is the organiser. They create a sender wallet in the browser, the sponsor gives it 1 test fUSD and 0.4 test QOR, and that wallet registers its key, converts, opens a window and funds the escrow. Then they open the invitation and collect it with a second, separate wallet. The sender's page updates when Diana records the collection and links both transactions. This needs a sponsor.
 - **Only collect.** The visitor takes a payment from a pre-funded pool. `scripts/fund-demo.mjs` fills the pool.
 
 The code appears on the page instead of going to a phone, and the page says so. A sample number stands in for a real one, so no visitor's number is asked for or stored. Demo payments stay out of the ledger's counts. Each visitor sends one payment and holds one pool payment. An unused pool payment is released after two hours. Limits: 40 visitors a day per network address, 20 sends and 30 recipient grants a day.
