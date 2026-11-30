@@ -43,6 +43,7 @@ Notes for the QoreChain team from building Clainova, 25 November 2026. Each one 
 - **What we found:** the [account abstraction guide](https://docs.qorechain.io/developer-guide/account-abstraction) says `MsgUpdateSpendingRules` limits linked keys and session keys acting through `MsgExecuteEVM` or `MsgExecuteCosmos`, never the account owner's own key. The permission schema on Diana (`/qorechain/abstractaccount/v1/permission_schema`) has no entry for `MsgCrossVMCall`, so a linked key cannot make the cross-VM calls Clainova uses either. We dropped the feature rather than fake the cap in the app.
 - **Why it matters:** first-time users hold their keys in a browser, and a daily cap on the owner's own outgoing value would be the simplest protection for them. Linked keys are classical (secp256k1 or Ed25519), so moving spending to one would also weaken the post-quantum story.
 - **Question:** could a spending rule optionally bind the owner's own key, with a timelock to raise it, signed with the owner's ML-DSA-87 key?
+- **Where rules do fit:** an organiser handing payouts to a helper. Since 30 November Clainova links assistant keys under a daily fUSD limit, and Diana enforces it (items 10 and 11 describe two rough edges we hit).
 
 ## 7. QoreX cannot sign a cross-VM call
 
@@ -63,3 +64,16 @@ Notes for the QoreChain team from building Clainova, 25 November 2026. Each one 
 - **Result:** the build fails with `Could not resolve "crypto"`, from `src/phantom.js` line 57, which the main entry loads even when an app only wants the EVM window message. Importing `src/evm-window.js` directly builds to about 5 KB, which is what Clainova does today (`web/native.js`).
 - **Why:** `phantom.js` already uses Web Crypto when it exists, but its Node fallback `await import('crypto')` is still a static string, so bundlers try to resolve it for the browser.
 - **Suggested fix:** move the Node fallback behind a `browser` or `node` condition in `exports` (or a `"browser": { "crypto": false }` field), and add per-feature entry points such as `@qorechain/wallet-adapter/evm-window`, so browser apps never reach into `src/`.
+
+## 10. An approval and the transfer it allows count twice against a spending rule
+
+- **See it:** link a key whose rule caps `erc20/<fUSD>` at 1 fUSD a day and allows `approve` on the token and `fund` on an escrow. Have the key send `approve(escrow, 0.6)` and then `fund(…, 0.6)` (which calls `transferFrom` for 0.6) through `MsgExecuteEVM`. Diana, 30 November 2026: the approval counted 0.6 and the `fund` was refused with "daily limit 1000000… exceeded: spent 600000, remaining 400000", although only 0.6 fUSD ever left the account.
+- **Why it matters:** a capped key that pays through a contract can only move half its limit.
+- **What we do meanwhile:** the organiser approves the escrow once with their own ML-DSA-87 key, and assistant keys only call `fund`. Each payment then counts once.
+- **Suggested fix:** count an allowance increase only when it is later spent, or let a rule exempt approvals to the contracts in `allowed_evm_calls`.
+
+## 11. `allowed_evm_calls` does not stop direct transfers of a listed token
+
+- **See it:** with the rule above, the key also sent `transfer(itself, 0.1)` on the fUSD contract, which is not in `allowed_evm_calls`. It succeeded and counted against the daily limit.
+- **Why:** the rule's documentation says a rule-bound key may always move the ERC-20 tokens listed in `allowed_denoms`. So a key cannot be restricted to paying through one contract; only the amount is bounded.
+- **Question:** could a rule option make `allowed_evm_calls` the only way the key may move listed tokens? For Clainova that would mean an assistant could fund the escrow but never pay itself directly.
