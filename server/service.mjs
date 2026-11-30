@@ -13,6 +13,7 @@ import {
 } from "./common.mjs";
 import { senderId } from "./sponsor.mjs";
 import { emailAddress } from "./channels.mjs";
+import { phoneCommit, VEST_CHOICES, assetOf, FUSD, symbolOf } from "../web/escrow5.js";
 const LOCAL_CONTRACT = "0x000000000000000000000000000000000000c1a1";
 export const equal = (a, b) =>
   typeof a === "string" &&
@@ -30,7 +31,9 @@ export function invitationText(row, organiser) {
     (organiser || "An organiser") +
     " sent you " +
     row.amount / 1e6 +
-    " test fUSD" +
+    " test " +
+    symbolOf(row.asset) +
+    (row.vestSeconds ? ", paid out over " + row.vestSeconds / 86400 + " days," : "") +
     (row.note ? " for " + row.note : "") +
     ". Collect with Clainova by " +
     by +
@@ -52,6 +55,10 @@ export function service({ store, authority, live, config, clock = now }) {
   // in the invitation link's #fragment, which browsers never send to a server.
   const secretFor = (id) => "0x" + store.sign("link-secret:" + id);
   const fragment = (id) => (version >= 4 ? "#k=" + secretFor(id).slice(2) : "");
+  // V5: keccak256 of the number and a salt only this service and the organiser
+  // know, stored on chain with the payment and bound into every attestation.
+  const phoneSaltFor = (id) => "0x" + store.sign("phone-salt:" + id);
+  const phoneCommitFor = (id, phone) => phoneCommit(phone || "demo", phoneSaltFor(id));
   const locks = new Set();
   async function locked(key, fn) {
     requireThat(
@@ -123,16 +130,26 @@ export function service({ store, authority, live, config, clock = now }) {
   }
   async function sync(row) {
     if (!local) recover(row);
-    if (local || ["collected", "refunded"].includes(row.state)) return row;
+    // A V5 stream keeps paying out after collection, so keep reading it until done.
+    const streaming = version >= 5 && row.state === "collected" && row.vestSeconds && (row.paid ?? 0) < row.amount;
+    if (local || (["collected", "refunded"].includes(row.state) && !streaming)) return row;
     const p = await live.read(row.id);
     if (p.state !== "draft") {
       requireThat(
         p.amount === row.amount &&
           p.expiry === row.expiry &&
-          p.sender === row.sender,
+          p.sender === row.sender &&
+          // V5: the same asset, schedule and phone commitment as this invitation,
+          // so the verifier never attests for a payment bound to another number.
+          (version < 5 ||
+            (p.phoneCommit === row.phoneCommit &&
+              p.asset.toLowerCase() === (row.asset || FUSD).toLowerCase() &&
+              p.vestSeconds === (row.vestSeconds || 0))),
         "Deposit differs from invitation.",
         409,
       );
+      if (version >= 5 && p.state === "collected" && (p.paid !== row.paid || p.payTo !== row.payTo))
+        row = store.patch(row.id, { paid: p.paid, payTo: p.payTo, vestStart: p.vestStart });
       if (p.state !== row.state)
         return store.patch(row.id, {
           state: p.state,
@@ -198,11 +215,17 @@ export function service({ store, authority, live, config, clock = now }) {
           : "Code on this page"
         : "•••• " + row.last4,
       demo: row.demo,
+      ...(version >= 5
+        ? { asset: row.asset || FUSD, vestSeconds: row.vestSeconds || 0, vestStart: row.vestStart, paid: row.paid, payTo: row.payTo }
+        : {}),
       ...(owner
         ? {
             salt: row.salt,
             link: local || row.demo ? linkFor(id) + fragment(id) : undefined,
             ...(version >= 4 ? { secretCommit: keccak256(secretFor(id)) } : {}),
+            // The organiser can reveal the number and this salt to prove which
+            // number a payment was for; the chain alone shows nothing.
+            ...(version >= 5 ? { phoneCommit: row.phoneCommit, phoneSalt: phoneSaltFor(id) } : {}),
           }
         : {}),
     };
@@ -353,6 +376,11 @@ export function service({ store, authority, live, config, clock = now }) {
         "Insufficient rehearsal funds.",
         409,
       );
+      // V5 takes fUSD, fBTC, fETH or native QOR, as a lump sum or a stream.
+      const asset = version >= 5 && body.asset ? body.asset : FUSD;
+      requireThat(assetOf(asset) && (version >= 5 || asset === FUSD), "Choose a listed asset.");
+      const vestSeconds = version >= 5 ? Number(body.vestSeconds || 0) : 0;
+      requireThat(VEST_CHOICES.includes(vestSeconds), "Choose a listed payout schedule.");
       const row = {
         ...data,
         cohort: local ? "rehearsal" : demo ? "demo" : config.cohort,
@@ -374,6 +402,7 @@ export function service({ store, authority, live, config, clock = now }) {
         expiry: t + seconds,
         state: local ? "funded" : "draft",
         delivery: demo ? "code shown on the page" : "unsent",
+        ...(version >= 5 ? { asset, vestSeconds, phoneCommit: phoneCommitFor(id, demo ? null : data.phone) } : {}),
       };
       store.save(row);
       if (local) await notify(row);
@@ -470,6 +499,7 @@ export function service({ store, authority, live, config, clock = now }) {
             state: "draft",
             delivery: "code shown on the page",
             ...(version >= 4 ? { secretCommit: keccak256(secretFor(id)) } : {}),
+            ...(version >= 5 ? { asset: FUSD, vestSeconds: 0, phoneCommit: phoneCommitFor(id, null) } : {}),
           };
           if (p.state === "funded" && p.expiry > clock() + 3600) {
             store.save(row);
@@ -738,10 +768,14 @@ export function service({ store, authority, live, config, clock = now }) {
         409,
       );
       const deadline = Math.min(clock() + 300, row.expiry);
-      const payload = message(chain, contract, row.id, destination, deadline, version);
+      const payload = message(chain, contract, row.id, destination, deadline, version, row.phoneCommit);
       store.patch(row.id, { bound: destination });
-      const signature = await authority.attest({ id: row.id, destination, deadline, payload });
-      return { payload, signature, deadline, version };
+      const phone = version >= 5 ? { phoneCommit: row.phoneCommit } : {};
+      const signature = await authority.attest({ id: row.id, destination, deadline, payload, ...phone });
+      // Two verifier keys in two processes (Rust and Node): both sign, in the
+      // escrow's key order, and a claim needs both.
+      const signatures = [signature, ...(authority.cosigner ? [await authority.cosigner.attest({ payload })] : [])];
+      return { payload, signature, signatures, deadline, version };
     },
     async settle(link, body) {
       const row = await sync(fromLink(link));
