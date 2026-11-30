@@ -10,7 +10,8 @@ import {
 } from "ethers";
 import { mldsa87 } from "@qorechain/pqc";
 import { FEST, requireThat } from "./common.mjs";
-import { createSponsor } from "./sponsor.mjs";
+import { createSponsor, GRANT, GRANT_V5 } from "./sponsor.mjs";
+import { fromChain } from "../web/escrow5.js";
 export const TEST_RPC = "https://evm-testnet.qore.host";
 export function authority(seed) {
   const pair = mldsa87.keygen(seed);
@@ -44,8 +45,8 @@ export async function remoteAuthority(url, token, contract, chainId) {
   return {
     publicKey: hexlify(key),
     where: "separate process (Rust)",
-    attest: async ({ id, destination, deadline, payload }) => {
-      const out = await call("/attest", { contract, chainId, id, destination, deadline: Number(deadline) });
+    attest: async ({ id, destination, deadline, payload, phoneCommit }) => {
+      const out = await call("/attest", { contract, chainId, id, destination, deadline: Number(deadline), ...(phoneCommit ? { phoneCommit } : {}) });
       requireThat(hexlify(getBytes(out.message)) === hexlify(getBytes(payload)), "The verifier signed different bytes.", 502);
       return out.signature;
     },
@@ -71,19 +72,26 @@ export async function liveAdapters(env, signer, store, sms) {
     "Set the Diana testnet RPC.",
   );
   const version = await escrowVersion(rpc, env.ESCROW_ADDRESS);
-  const { abi } = JSON.parse(fs.readFileSync(version >= 4 ? "dist/contract-v4.json" : "dist/contract.json"));
-  const escrow = new Contract(env.ESCROW_ADDRESS, abi, rpc);
-  requireThat(
-    (await escrow.token()).toLowerCase() === FEST.toLowerCase() &&
-      (version >= 4 ? await escrow.verifierKey(0) : await escrow.verifierKey()) === signer.publicKey,
-    "Escrow asset or verifier key mismatch.",
+  const { abi } = JSON.parse(
+    fs.readFileSync(version >= 5 ? "dist/contract-v5.json" : version >= 4 ? "dist/contract-v4.json" : "dist/contract.json"),
   );
+  const escrow = new Contract(env.ESCROW_ADDRESS, abi, rpc);
+  // The escrow must take fUSD and hold this server's verifier key; with two keys
+  // (V5 on Diana), the second one must be the cosigner's, in that order.
+  const assetOk = version >= 5 ? await escrow.isAsset(FEST) : (await escrow.token()).toLowerCase() === FEST.toLowerCase();
+  const keysOk =
+    version >= 4
+      ? (await escrow.verifierKey(0)) === signer.publicKey &&
+        ((await escrow.verifierCount()) < 2n || (await escrow.verifierKey(1)) === signer.cosigner?.publicKey)
+      : (await escrow.verifierKey()) === signer.publicKey;
+  requireThat(assetOk && keysOk, "Escrow asset or verifier key mismatch.");
   const sponsor = env.SPONSOR_MNEMONIC
     ? createSponsor({
         mnemonic: env.SPONSOR_MNEMONIC,
         store,
         balance: (wallet) => rpc.getBalance(wallet),
         escrow: env.ESCROW_ADDRESS,
+        grant: version >= 5 ? GRANT_V5 : GRANT,
       })
     : null;
   return {
@@ -116,24 +124,40 @@ export async function liveAdapters(env, signer, store, sms) {
     })),
     read: async (id) => {
       const p = await escrow.payments(id);
-      return {
+      const base = {
         state: ["draft", "funded", "collected", "refunded"][Number(p.state)],
         amount: Number(p.amount),
         expiry: Number(p.expiry),
         sender: p.sender,
         destination: p.recipient,
       };
+      if (version < 5 || base.state === "draft") return base;
+      // V5 amounts come back in the asset's own decimals; the app counts millionths.
+      return {
+        ...base,
+        amount: fromChain(p.asset, p.amount),
+        paid: fromChain(p.asset, p.paid),
+        asset: p.asset,
+        payTo: p.payTo,
+        vestSeconds: Number(p.vestSeconds),
+        vestStart: Number(p.vestStart),
+        phoneCommit: p.phoneCommit,
+      };
     },
   };
 }
 
-// V4 has threshold(); earlier versions don't. Read from the contract itself, so
-// the app follows whatever ESCROW_ADDRESS points at.
+// V5 has assets(), V4 threshold(); earlier versions neither. Read from the
+// contract itself, so the app follows whatever ESCROW_ADDRESS points at.
 export async function escrowVersion(rpc, address) {
-  try {
-    const out = await rpc.call({ to: address, data: id("threshold()").slice(0, 10) });
-    return out && out.length === 66 ? 4 : 3;
-  } catch {
-    return 3;
-  }
+  const answers = async (signature) => {
+    try {
+      const out = await rpc.call({ to: address, data: id(signature).slice(0, 10) });
+      return out && out.length >= 66;
+    } catch {
+      return false;
+    }
+  };
+  if (await answers("assets()")) return 5;
+  return (await answers("threshold()")) ? 4 : 3;
 }
