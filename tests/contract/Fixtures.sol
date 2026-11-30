@@ -98,3 +98,23 @@ contract KeyRegistryFixture {
     function set(address a, bool active, uint8 algorithm, bytes calldata key, bool proven) external { s[a] = S(active, algorithm, key, proven); }
     function pqcKeyStatus(address a) external view returns (bool, uint8, bytes memory, bool) { S memory x = s[a]; return (x.active, x.algorithm, x.key, x.proven); }
 }
+// V5 payout address or sender that re-enters the escrow when it receives native QOR.
+// It records the escrow's answer; when strict, a refused re-entry also refuses the QOR.
+contract NativeReentrantFixture {
+    address public target; bytes public payload; bool public strict; bool public tried; bytes public lastError;
+    function arm(address t, bytes calldata p, bool s) external { target = t; payload = p; strict = s; tried = false; delete lastError; }
+    function exec(address t, bytes calldata data) external payable { (bool ok, bytes memory ret) = t.call{value: msg.value}(data); if (!ok) assembly { revert(add(ret, 32), mload(ret)) } }
+    receive() external payable {
+        if (target == address(0) || tried) return;
+        tried = true;
+        (bool ok, bytes memory ret) = target.call(payload);
+        if (!ok) lastError = ret;
+        require(ok || !strict, "reentry blocked");
+    }
+}
+// Sends native QOR without calling the receiver, as a bank send does: selfdestruct
+// moves the balance and runs no code at the destination (EIP-6780 keeps that).
+contract ForceSendFixture {
+    constructor() payable {}
+    function push(address payable to) external { selfdestruct(to); }
+}
