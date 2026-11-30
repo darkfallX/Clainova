@@ -1912,3 +1912,46 @@ dialog[open]::backdrop {
   color: #a3261b;
   font-weight: 600;
 }
+
+/* ---------- For judges (/judges) ---------- */
+.judge-list {
+  display: grid;
+  gap: 12px;
+  margin: 24px 0;
+  padding: 0;
+  list-style: none;
+}
+.judge-row {
+  display: grid;
+  gap: 8px;
+  padding: 16px 18px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.judge-row > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+}
+.judge-row p {
+  color: var(--muted);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+.tag-live {
+  background: var(--green-tint);
+  color: var(--green);
+}
+.tag-recorded {
+  background: var(--blue-tint);
+  color: var(--blue);
+}
