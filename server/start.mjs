@@ -5,7 +5,8 @@ import path from "node:path";
 import { randomBytes, createHash } from "node:crypto";
 import zlib from "node:zlib";
 import { openStore } from "./store.mjs";
-import { authority, liveAdapters } from "./network.mjs";
+import { authority, liveAdapters, remoteAuthority } from "./network.mjs";
+import { spawn } from "node:child_process";
 import { smsChannel } from "./sms.mjs";
 import { createBait } from "./bait.mjs";
 import { createProbes } from "./probe.mjs";
@@ -52,7 +53,41 @@ function key(name) {
   return fs.readFileSync(file);
 }
 const store = openStore(path.join(folder, "payments.sqlite"), key("DATA_KEY"));
-const signer = authority(key("VERIFIER_SEED"));
+// The verifier key lives in its own process when the Rust signer is present
+// (the Docker image builds it): rust/verifier gets the seed, the web server
+// keeps only a random token and the public key, and the seed leaves this
+// process's environment. Without the binary (local runs, tests) the key stays
+// in-process, and /api/health says which.
+async function separateVerifier() {
+  const bin = env.VERIFIER_BIN || "/app/bin/clainova-verifier";
+  if (local || env.VERIFIER_IN_PROCESS === "on" || !fs.existsSync(bin)) return null;
+  const token = randomBytes(32).toString("hex");
+  const listen = "127.0.0.1:" + (env.VERIFIER_PORT || "8790");
+  const child = spawn(bin, [], {
+    env: { VERIFIER_SEED: env.VERIFIER_SEED, VERIFIER_TOKEN: token, ESCROW_ADDRESS: env.ESCROW_ADDRESS, CHAIN_ID: "9800", VERIFIER_LISTEN: listen, ...(env.SYSTEMROOT ? { SYSTEMROOT: env.SYSTEMROOT } : {}) },
+    stdio: ["ignore", "inherit", "inherit"],
+  });
+  for (let i = 0; i < 50; i++) {
+    if (child.exitCode !== null) break;
+    try {
+      const remote = await remoteAuthority("http://" + listen, token, env.ESCROW_ADDRESS, 9800);
+      // If the signer ever stops, restart the whole service rather than sign here.
+      child.on("exit", (code) => {
+        console.error("The verifier process stopped (" + code + "); restarting the service.");
+        process.exit(1);
+      });
+      delete env.VERIFIER_SEED;
+      return remote;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+  }
+  child.kill();
+  console.warn("The Rust verifier did not start; signing in-process.");
+  return null;
+}
+const signer = (await separateVerifier()) || authority(key("VERIFIER_SEED"));
+console.log("Verifier key: " + (signer.where || "in-process") + ".");
 const live = local ? null : await liveAdapters(env, signer, store, smsChannel(env, folder));
 const app = service({
   store,
@@ -130,6 +165,8 @@ const staticFiles = {
   "/sw.js": ["sw.js", "application/javascript"],
   "/icon-192.png": ["icon-192.png", "image/png"],
   "/icon-512.png": ["icon-512.png", "image/png"],
+  // ML-DSA-87 verification in WebAssembly, built from rust/verify-wasm.
+  "/mldsa87-verify.wasm": ["mldsa87-verify.wasm", "application/wasm"],
 };
 // Behind a Cloudflare tunnel every request reaches the loopback socket, so
 // per-visitor limits would collapse into one bucket. Trust Cloudflare's
@@ -230,7 +267,7 @@ async function handle(req, res) {
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader(
     "Content-Security-Policy",
-    "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://evm-testnet.qore.host https://api-testnet.qore.host; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://evm-testnet.qore.host https://api-testnet.qore.host; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   );
   const pathname = new URL(req.url, origin).pathname;
   // Rehearsal cookies and origin checks are bound to 127.0.0.1. Send a
@@ -392,7 +429,7 @@ async function handle(req, res) {
     // The outside test's record, rebuilt from Diana by scripts/pilot-report.mjs.
     requireThat(fs.existsSync("submission/pilot.json"), "No record yet.", 404);
     data = JSON.parse(fs.readFileSync("submission/pilot.json", "utf8"));
-  } else if (route === "GET /api/health") data = { ...(await app.health()), upSince };
+  } else if (route === "GET /api/health") data = { ...(await app.health()), upSince, verifier: signer.where };
   else if (route === "POST /api/assistants") {
     requireThat(owner, "Sign in as organiser.", 401);
     requireThat(assistants, "Assistants need the Diana sponsor.", 409);
