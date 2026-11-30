@@ -1,0 +1,43 @@
+# Every hour, attack the three public bait wallets of /try/steal with their
+# published secp256k1 keys and record Diana's answers. The record is appended to
+# attacks.jsonl on the `attack-log` branch, never to main, so the live page can
+# show every round since the log began even after the demo host restarts.
+name: Attack log
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: attack-log
+  cancel-in-progress: false
+jobs:
+  attack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: attack-log
+          path: log
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Attack each bait wallet and append the answers
+        id: round
+        run: node scripts/attack-round.mjs log/attacks.jsonl
+      # Record the round even when an attack was accepted: that is the result
+      # the log exists to show.
+      - name: Save the round to the attack-log branch
+        if: always() && steps.round.outcome != 'skipped'
+        working-directory: log
+        run: |
+          git config user.name "clainova-attack-log"
+          git config user.email "attack-log@users.noreply.github.com"
+          git add attacks.jsonl
+          git commit -q -m "Attack round $(date -u +%Y-%m-%dT%H:%MZ)"
+          for i in 1 2 3; do git pull -q --rebase origin attack-log && git push -q origin HEAD:attack-log && break; sleep 5; done
