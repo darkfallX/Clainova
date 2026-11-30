@@ -22,6 +22,8 @@ services:
         - submission/qorex-collect.json
         - tests/**
         - contracts/**
+        - releases/**
+        - scripts/release.mjs
     healthCheckPath: /api/health
     envVars:
       - key: MODE
