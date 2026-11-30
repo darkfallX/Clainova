@@ -1834,7 +1834,7 @@ async function steal() {
         '<div class="actions">' +
         action("attackNow", "Run the six attacks now", true) +
         "</div></section>" +
-        '<section class="step"><h3>Attack the contract’s own checks</h3><p class="helper">Each button asks ClainovaClaimsV' + ((cfg.version || 3) >= 4 ? "4" : "3") + ' on Diana to pay out with something forged. It is a read-only call: nothing is sent and nothing can move, and you see Diana’s answer word for word.</p><ol class="notes" id="probes">' +
+        '<section class="step"><h3>Attack the contract’s own checks</h3><p class="helper">Each button asks ClainovaClaimsV' + Math.max(3, Number(cfg.version) || 3) + ' on Diana to pay out with something forged. It is a read-only call: nothing is sent and nothing can move, and you see Diana’s answer word for word.</p><ol class="notes" id="probes">' +
         PROBES.filter(([kind]) => kind !== "secret" || (cfg.version || 3) >= 4).map(
           ([kind, label, what]) =>
             "<li><strong>" + esc(label) + '</strong><span>' + esc(what) + '</span><span class="probe" id="probe-' + kind + '"></span>' +
