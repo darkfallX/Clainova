@@ -12,7 +12,7 @@ fs.writeFileSync("dist/contract-v2.json", artifact(built.ClainovaClaims));
 // V4 (link secret, the recipient's own signature, k-of-n verifiers). The server
 // picks it when ESCROW_ADDRESS points at a V4 contract.
 fs.writeFileSync("dist/contract-v4.json", artifact(built.ClainovaClaimsV4));
-for (const file of ["index.html", "styles.css", "pocket-fold.webp"])
+for (const file of ["index.html", "styles.css", "pocket-fold.webp", "manifest.webmanifest", "sw.js", "icon-192.png", "icon-512.png"])
   fs.copyFileSync("web/" + file, "dist/" + file);
 fs.copyFileSync(
   "node_modules/@fontsource-variable/outfit/files/outfit-latin-wght-normal.woff2",
