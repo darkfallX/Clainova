@@ -358,7 +358,7 @@ export async function rotateToRecovery(wallet, api, progress, code) {
 // the wallet's ML-DSA-87 signature and the EVM sees the wallet as msg.sender.
 // No EVM window is opened and no ECDSA-only EVM transaction is sent. Several
 // calls in one transaction succeed or fail together.
-export async function callEvm(wallet, api, progress, calls, kind, conversion, before = []) {
+export async function callEvm(wallet, api, progress, calls, kind, conversion, before = [], after = [], extraGas = 0n) {
   const keys = await setup(wallet, api, progress, conversion);
   const response = await submit(
     keys,
@@ -370,10 +370,11 @@ export async function callEvm(wallet, api, progress, calls, kind, conversion, be
         [
           ...before,
           ...calls.map(({ to, data }) => crossVmMsg(keys.account, to, data)),
+          ...after,
         ],
         // Registering the encryption key in the same transaction used about 75k.
         // kind names a fixed limit, or is a computed one (a bulk payout grows per payment).
-        (typeof kind === "bigint" ? kind : crossVmGas[kind]) + (before.length ? 150000n : 0n),
+        (typeof kind === "bigint" ? kind : crossVmGas[kind]) + (before.length ? 150000n : 0n) + extraGas,
       ),
     "post-quantum transaction",
   );
@@ -387,6 +388,15 @@ export async function callEvm(wallet, api, progress, calls, kind, conversion, be
   return { hash: response.txhash, native: true };
 }
 
+// The fee swap as messages to append to another transaction (a claim): convert
+// 0.01 fUSD back to the bank coin and swap it for QOR in pool 2, with the same
+// 3% limit. Returns [] when the pool has no quote, so the caller goes without.
+export async function feeSwapMessages(account, api, token, amount = 10000n) {
+  const quote = await api("/api/native/quote/" + amount).catch(() => ({}));
+  const expected = BigInt(quote.amount_out || 0);
+  if (expected <= 0n) return [];
+  return [convertErc20Msg(account, token, amount), swapMsg(account, token, amount, (expected * 97n) / 100n)];
+}
 // Swaps a little of the received fUSD for QOR in QoreChain's own pool, so the
 // wallet pays its own fees afterwards instead of relying on the sponsor. The
 // conversion and the swap are one hybrid-signed transaction: both or neither.
