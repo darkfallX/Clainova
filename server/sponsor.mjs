@@ -12,9 +12,9 @@ const calls = new Interface([
 import { broadcast, chainRead } from "./native.mjs";
 import { FEST, now, requireThat } from "./common.mjs";
 
-// One grant pays for key registration, the collection window, the claim, a
-// spending window and a first transfer. GRANT is in uqor (0.3 test QOR).
-export const GRANT = 300000n;
+// One grant pays for key registration, the claim, a first transfer and moving
+// the key onto a recovery code (0.075). GRANT is in uqor (0.4 test QOR).
+export const GRANT = 400000n;
 export const ENOUGH = parseEther("0.2");
 export const DAILY = 30;
 // Visitors who try sending get this much test fUSD as well (1 fUSD), from a
@@ -23,7 +23,7 @@ export const SENDER_FUSD = 1000000n;
 export const SENDER_DAILY = 20;
 export const senderId = (visitor) => "sender:" + visitor;
 // A grant plus its own network fee.
-const RESERVE = parseEther("0.35");
+const RESERVE = parseEther("0.45");
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export const hashOf = (raw) =>
