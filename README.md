@@ -21,7 +21,7 @@ Built for QoreChain's *Build Before Q-Day* festival, Post-Quantum dApp category.
 
 ## The problem
 
-Paying someone in crypto today assumes they already have a wallet and can read an address back to you. Most people being paid for the first time can do neither, so the payer types or pastes an address, and that is where money goes missing. And the wallets they would get still rest on a single key type that a large quantum computer is expected to break.
+Paying someone in crypto today assumes they already have a wallet and can read an address back to you. Someone being paid for the first time often has neither, and when they do, the payer still types or pastes an address, which is where money goes missing. And the wallets they would get still rest on a single key type that a large quantum computer is expected to break.
 
 | What happened | Would Clainova have helped? |
 |---|---|
