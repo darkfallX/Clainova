@@ -14,11 +14,42 @@ import { createSponsor } from "./sponsor.mjs";
 export const TEST_RPC = "https://evm-testnet.qore.host";
 export function authority(seed) {
   const pair = mldsa87.keygen(seed);
+  const sign = (payload) => hexlify(mldsa87.sign(pair.secretKey, getBytes(payload)));
   return {
     publicKey: hexlify(pair.publicKey),
-    sign: (payload) => hexlify(mldsa87.sign(pair.secretKey, getBytes(payload))),
+    where: "in-process",
+    sign,
+    // An escrow attestation: payload is the exact message the escrow checks.
+    attest: async ({ payload }) => sign(payload),
     verify: (payload, sig) =>
       mldsa87.verify(pair.publicKey, getBytes(payload), getBytes(sig)),
+  };
+}
+// The verifier key in its own process: rust/verifier, which signs nothing but
+// V4 attestations for one escrow on one chain. The web server holds no seed and
+// can only ask for an attestation; it checks the bytes signed are its own.
+export async function remoteAuthority(url, token, contract, chainId) {
+  const call = async (path, body) => {
+    const res = await fetch(url + path, {
+      method: body ? "POST" : "GET",
+      headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+      body: body && JSON.stringify(body),
+      signal: AbortSignal.timeout(10000),
+    });
+    requireThat(res.ok, "The verifier refused (" + res.status + ").", 502);
+    return res.json();
+  };
+  const { publicKey } = await call("/key");
+  const key = getBytes(publicKey);
+  return {
+    publicKey: hexlify(key),
+    where: "separate process (Rust)",
+    attest: async ({ id, destination, deadline, payload }) => {
+      const out = await call("/attest", { contract, chainId, id, destination, deadline: Number(deadline) });
+      requireThat(hexlify(getBytes(out.message)) === hexlify(getBytes(payload)), "The verifier signed different bytes.", 502);
+      return out.signature;
+    },
+    verify: (payload, sig) => mldsa87.verify(key, getBytes(payload), getBytes(sig)),
   };
 }
 // Public and unauthenticated, so repeated calls must not reach Diana.
