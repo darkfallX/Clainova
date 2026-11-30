@@ -29,7 +29,8 @@ export function createProbes({ escrow, signer, waiting, keyedWallet, version = 3
   }
   async function attestation(id, destination) {
     const deadline = clock() + 600;
-    return { deadline, signature: signer.sign(await escrow.message(id, destination, deadline)) };
+    const payload = await escrow.message(id, destination, deadline);
+    return { deadline, signature: await signer.attest({ id, destination, deadline, payload }) };
   }
   const flip = (signature) => {
     const bytes = getBytes(signature);
