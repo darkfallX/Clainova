@@ -224,6 +224,26 @@ export function createSponsor({
     return hash;
   }
 
+  // Relays an assistant key's signed EVM call (MsgExecuteEVM) and pays its fee.
+  // The chain checks the key's signature, link, expiry and spending rule; a
+  // call the rule refuses still lands, with an "execution failed" event.
+  async function relay(message, gas) {
+    await ready();
+    requireThat(
+      (await balance(wallet.address)) >= RESERVE,
+      "The gas sponsor is empty. Ask the organiser to refill it, then retry.",
+      503,
+    );
+    const raw = encodeBase64(signedCalls(keys, await account(), [message], gas).txBytes);
+    await submit(raw);
+    const hash = hashOf(raw);
+    requireThat((await settled(hash, 30)) === "confirmed", "The assistant payment did not confirm on Diana.", 502);
+    const { tx_response: r } = await net.read("receipt", hash);
+    const failed = (r?.events || []).find((e) => e.type === "abstractaccount_execution_failed");
+    const reason = failed?.attributes?.find((a) => a.key === "reason")?.value || (failed ? "refused" : null);
+    return { hash, failed: reason };
+  }
+
   // One job at a time keeps sequence numbers in order within this process.
   let queue = Promise.resolve();
   return {
@@ -239,6 +259,11 @@ export function createSponsor({
     },
     pay(id, destination) {
       const job = queue.then(() => payGas(id, destination));
+      queue = job.catch(() => {});
+      return job;
+    },
+    relay(message, gas) {
+      const job = queue.then(() => relay(message, gas));
       queue = job.catch(() => {});
       return job;
     },
