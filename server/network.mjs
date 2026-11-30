@@ -67,6 +67,8 @@ export async function liveAdapters(env, signer, store, sms) {
     sponsorAddress: sponsor?.address,
     sponsorSign: sponsor ? (bytes) => sponsor.sign(bytes) : null,
     fundDemo: sponsor ? (rows) => sponsor.fundDemo(rows) : null,
+    sponsorAccount: sponsor?.account,
+    relay: sponsor ? (message, gas) => sponsor.relay(message, gas) : null,
     send: sms.send,
     accepted: sms.accepted,
     // Operational state only: no phone data, keys or invitation details.
