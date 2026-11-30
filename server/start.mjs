@@ -9,6 +9,7 @@ import { authority, liveAdapters } from "./network.mjs";
 import { smsChannel } from "./sms.mjs";
 import { createBait } from "./bait.mjs";
 import { createProbes } from "./probe.mjs";
+import { createWatch, DEPLOYED_AT } from "./watch.mjs";
 import { service, equal } from "./service.mjs";
 import { secret, now, requireThat } from "./common.mjs";
 
@@ -80,6 +81,18 @@ const probes =
       })
     : null;
 bait?.start();
+// Watchtower: every hour, check on Diana that the escrow holds every open payment.
+const deployedAt = live && DEPLOYED_AT[String(env.ESCROW_ADDRESS || "").toLowerCase()];
+const watch = deployedAt ? createWatch({ escrow: live.escrow, rpc: live.rpc, fromBlock: deployedAt }) : null;
+if (watch) {
+  const look = () =>
+    watch
+      .run()
+      .then((r) => console.log("Watch", JSON.stringify(r)))
+      .catch((err) => console.log("Watch failed:", err.message));
+  setTimeout(look, 60000).unref?.();
+  setInterval(look, 3600 * 1000).unref?.();
+}
 // Keep "Only collect" stocked: refill shortly after start (a restart empties
 // the database), every hour, and whenever a visitor leaves fewer than two.
 const refill = () =>
@@ -359,7 +372,11 @@ async function handle(req, res) {
     requireThat(fs.existsSync("submission/pilot.json"), "No record yet.", 404);
     data = JSON.parse(fs.readFileSync("submission/pilot.json", "utf8"));
   } else if (route === "GET /api/health") data = { ...(await app.health()), upSince };
-  else if (route === "GET /api/bait") {
+  else if (route === "GET /api/watch") {
+    requireThat(watch, "Page unavailable.", 404);
+    if (!watch.report().checks.length) await watch.run();
+    data = watch.report();
+  } else if (route === "GET /api/bait") {
     requireThat(bait, "Page unavailable.", 404);
     data = await bait.view();
   } else if (route === "POST /api/bait" && parts[2] === "probe") {
