@@ -192,6 +192,7 @@ export function service({ store, authority, live, config, clock = now }) {
       // them and cannot open them.
       notes: row.notes || [],
       ...(owner && row.sealed ? { sealed: row.sealed, phoneKept: !!row.phone } : {}),
+      ...(owner && row.simCheck ? { simCheck: { at: row.simCheck.at, swapped: row.simCheck.swapped ?? null, error: row.simCheck.error, provider: row.simCheck.provider, hours: row.simCheck.hours }, simAllowed: row.simAllowed || null } : {}),
       observed:
         row.observed?.wallet === row.destination
           ? row.observed?.status
@@ -288,6 +289,23 @@ export function service({ store, authority, live, config, clock = now }) {
     return pin;
   }
   const codeText = (pin) => "Clainova collection code: " + pin + ". Valid for five minutes. Do not share it.";
+  // Before a real code goes out: did this number's SIM change recently? Whoever
+  // holds the SIM gets the code, so a fresh swap is refused until the organiser
+  // confirms with the recipient another way (server/simswap.mjs).
+  async function simGuard(row, phone) {
+    const sim = config.simSwap;
+    if (!sim || local || row.demo) return;
+    if (row.simAllowed) return;
+    const fresh = row.simCheck && clock() - row.simCheck.at < 600 && !row.simCheck.error;
+    const r = fresh ? row.simCheck : { ...(await sim.check(phone)), at: clock(), provider: sim.name, hours: sim.hours };
+    if (!fresh) store.patch(row.id, { simCheck: r });
+    requireThat(
+      r.swapped !== true,
+      "This number’s SIM card changed in the last " + Math.round(sim.hours / 24) + " days, so no code was sent. Ask the organiser to confirm with you another way; they can then allow collection.",
+      423,
+    );
+    requireThat(!(r.error && sim.strict), "The SIM check is unavailable right now. Try again shortly.", 503);
+  }
   // Telegram's start parameter allows 64 characters: the payment id in base64url
   // and a short MAC, so a guessed parameter finds nothing.
   const telegramStart = (id) =>
@@ -557,6 +575,13 @@ export function service({ store, authority, live, config, clock = now }) {
         );
       });
     },
+    // The organiser confirmed with the recipient another way after a SIM-swap
+    // refusal, and allows collection. Recorded, never silent.
+    async allowSim(owner, id) {
+      const row = mine(owner, id);
+      requireThat(row.simCheck?.swapped === true, "Nothing to allow: no SIM change was found for this payment.", 409);
+      return view(store.patch(row.id, { simAllowed: { at: clock() } }), true);
+    },
     async deliver(owner, id) {
       const row = await sync(mine(owner, id));
       return view(await notify(row), true);
@@ -604,6 +629,7 @@ export function service({ store, authority, live, config, clock = now }) {
     async code(link, via = "sms") {
       const row = await sync(fromLink(link));
       requireThat(via !== "whatsapp" || channels.whatsapp, "WhatsApp delivery is off.", 404);
+      if (!local && !row.demo) await simGuard(row, store.decrypt(row.phone));
       const pin = issueCode(row);
       if (!local && !row.demo) {
         const phone = store.decrypt(row.phone);
@@ -658,6 +684,7 @@ export function service({ store, authority, live, config, clock = now }) {
           return { ok: true };
         }
         try {
+          await simGuard(row, store.decrypt(row.phone));
           await tg.say(chat, codeText(issueCode(row)));
         } catch (e) {
           await tg.say(chat, e.status ? e.message : "Something went wrong. Try again shortly.");
