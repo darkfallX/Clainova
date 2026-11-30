@@ -34,8 +34,12 @@ export function fundedIn(tx, escrowAddress, iface) {
       return [];
     }
     const sender = parseAddress(m.sender).hex;
-    if (call?.name === "fund") return [paymentId(sender, call.args[0])];
-    if (call?.name === "fundMany") return call.args[0].map((d) => paymentId(sender, d[0]));
+    // V3/V4 fund(salt, …) and fundMany(deposits); V5 fund(asset, deposit),
+    // fundMany(asset, deposits) and fundSent(deposit).
+    const v5 = call?.fragment.inputs[0]?.type === "address";
+    if (call?.name === "fund") return [paymentId(sender, v5 ? call.args[1][0] : call.args[0])];
+    if (call?.name === "fundMany") return (v5 ? call.args[1] : call.args[0]).map((d) => paymentId(sender, d[0]));
+    if (call?.name === "fundSent") return [paymentId(sender, call.args[0][0])];
     return [];
   });
 }
@@ -81,19 +85,42 @@ export function createWatch({ escrow, rpc, fromBlock, token, fetchJson = default
     const head = await rpc.getBlockNumber();
     const address = await find(head);
     const counts = { open: 0, collected: 0, refunded: 0 };
-    let owed = 0n;
+    // What is owed, per asset: an open payment in full, and on V5 whatever a
+    // collected stream hasn't paid out yet.
+    const owing = new Map();
+    const add = (asset, n) => owing.set(asset, (owing.get(asset) || 0n) + n);
     const list = [...ids];
     for (let i = 0; i < list.length; i += 10) {
       const rows = await Promise.all(list.slice(i, i + 10).map((id) => escrow.payments(id, { blockTag: head })));
       for (const p of rows) {
         const state = Number(p.state);
+        const asset = p.asset ? getAddress(p.asset) : FEST;
         if (state === 1) {
           counts.open++;
-          owed += BigInt(p.amount);
-        } else if (state === 2) counts.collected++;
-        else if (state === 3) counts.refunded++;
+          add(asset, BigInt(p.amount));
+        } else if (state === 2) {
+          counts.collected++;
+          if (p.paid !== undefined && BigInt(p.paid) < BigInt(p.amount)) add(asset, BigInt(p.amount) - BigInt(p.paid));
+        } else if (state === 3) counts.refunded++;
       }
     }
+    const owed = owing.get(FEST) || 0n;
+    // V5 keeps its own per-asset ledger (held); check every asset against it too.
+    const v5 = typeof escrow.held === "function" && escrow.interface.getFunction("assets");
+    const assets = v5
+      ? await Promise.all(
+          [...(await escrow.assets({ blockTag: head })), "0x0000000000000000000000000000000000000000"].map(async (a) => {
+            const asset = getAddress(a);
+            const native = asset === "0x0000000000000000000000000000000000000000";
+            const balance = native
+              ? await rpc.getBalance(address, head)
+              : BigInt(await new Contract(asset, ["function balanceOf(address) view returns (uint256)"], rpc).balanceOf(address, { blockTag: head }));
+            const held = BigInt(await escrow.held(asset, { blockTag: head }));
+            const due = owing.get(asset) || 0n;
+            return { asset, owed: due.toString(), held: held.toString(), balance: balance.toString(), covered: balance >= due && held === due };
+          }),
+        )
+      : null;
     const balance = BigInt(await fest.balanceOf(address, { blockTag: head }));
     const result = {
       at: clock(),
@@ -105,8 +132,9 @@ export function createWatch({ escrow, rpc, fromBlock, token, fetchJson = default
       balance: balance.toString(),
       // covered: every open payment can be paid. extra: fUSD sent to the
       // escrow outside fund(), which no payment owns.
-      covered: balance >= owed,
+      covered: balance >= owed && (!assets || assets.every((a) => a.covered)),
       extra: (balance > owed ? balance - owed : 0n).toString(),
+      ...(assets ? { assets } : {}),
     };
     history.unshift(result);
     history.length = Math.min(history.length, HISTORY);
