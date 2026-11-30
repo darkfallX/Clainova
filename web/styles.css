@@ -554,15 +554,6 @@ button.primary:hover:not(:disabled) {
 .wide {
   width: 100%;
 }
-.arrow {
-  margin-left: auto;
-  font-size: 23px;
-  line-height: 1;
-  transition: transform var(--t) var(--ease-spring);
-}
-:is(.primary, .button):hover .arrow {
-  transform: translateX(4px);
-}
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -595,9 +586,6 @@ form[data-busy] button:disabled::after {
 .secondary[data-busy]::after,
 form[data-busy] .secondary:disabled::after {
   border-color: var(--blue) var(--blue) transparent transparent;
-}
-form[data-busy] button:disabled .arrow {
-  visibility: hidden;
 }
 .edit-recipient {
   min-height: 36px;
@@ -1953,4 +1941,11 @@ dialog[open]::backdrop {
 .tag-recorded {
   background: var(--blue-tint);
   color: var(--blue);
+}
+
+/* Links side by side under the /try actions, with room between them. */
+.link-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
 }
