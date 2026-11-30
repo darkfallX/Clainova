@@ -9,8 +9,12 @@ export const esc = (value) =>
   );
 export const money = (units) =>
   new Intl.NumberFormat("en", { maximumFractionDigits: 6 }).format(units / 1e6);
+// Dates follow the page language where the browser formats it well, and the
+// browser default otherwise (Hausa and Yoruba date formats are thin).
+const dateLocale = () =>
+  ({ fr: "fr", sw: "sw", ha: "en-GB", yo: "en-GB" })[document.documentElement.lang] || undefined;
 export const date = (t) =>
-  new Date(t * 1000).toLocaleString(undefined, {
+  new Date(t * 1000).toLocaleString(dateLocale(), {
     day: "numeric",
     month: "short",
     hour: "numeric",
