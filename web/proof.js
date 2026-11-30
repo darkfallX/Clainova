@@ -6,18 +6,25 @@ import { wasmVerify } from "./wasm-verify.js";
 const RPC = "https://evm-testnet.qore.host";
 const claimV3 = new Interface(["function claim(bytes32 id,uint64 deadline,bytes signature)"]);
 const claimV4 = new Interface(["function claim(bytes32 id,uint64 deadline,bytes32 secret,bytes[] attestations,bytes recipientSignature)"]);
+const claimV5 = new Interface(["function claim(bytes32 id,uint64 deadline,bytes32 secret,bytes[] attestations,bytes recipientSignature,address payTo)"]);
 export async function askDiana(cfg, api, hash) {
   const rpc = new JsonRpcProvider(RPC, 9800, { staticNetwork: true });
   const v4 = (cfg.version || 3) >= 4,
-    claimAbi = v4 ? claimV4 : claimV3;
+    v5 = (cfg.version || 3) >= 5,
+    claimAbi = v5 ? claimV5 : v4 ? claimV4 : claimV3;
+  // Where each version keeps the recipient and the secret commitment in payments().
+  const RECIPIENT = v5 ? 5 : 4,
+    SECRET = v5 ? 10 : 5;
   try {
     const escrow = new Contract(
       cfg.contract,
       [
         v4 ? "function verifierKey(uint256) view returns(bytes)" : "function verifierKey() view returns(bytes)",
         "function message(bytes32,address,uint64) view returns(bytes)",
-        "function recipientMessage(bytes32,address,uint64) view returns(bytes)",
-        v4
+        v5 ? "function recipientMessage(bytes32,address,address,uint64) view returns(bytes)" : "function recipientMessage(bytes32,address,uint64) view returns(bytes)",
+        v5
+          ? "function payments(bytes32) view returns(address,uint64,uint8,uint128,uint128,address,uint64,uint32,address,address,bytes32,bytes32)"
+          : v4
           ? "function payments(bytes32) view returns(address,uint64,uint8,uint128,address,bytes32)"
           : "function payments(bytes32) view returns(address,uint64,uint8,uint128,address)",
       ],
@@ -45,7 +52,7 @@ export async function askDiana(cfg, api, hash) {
       );
       const data = hexlify(decodeBase64(call.payload));
       const [claimId] = claimAbi.decodeFunctionData("claim", data);
-      tx = { data, from: (await escrow.payments(claimId))[4] };
+      tx = { data, from: (await escrow.payments(claimId))[RECIPIENT] };
     }
     const decoded = claimAbi.decodeFunctionData("claim", tx.data);
     const [id, deadline] = decoded;
@@ -75,12 +82,12 @@ export async function askDiana(cfg, api, hash) {
       const mine4 = decoded[4];
       const bent = getBytes(mine4);
       bent[bent.length >> 1] ^= 1;
-      const [sentence, payment] = await Promise.all([escrow.recipientMessage(id, tx.from, deadline), escrow.payments(id)]);
+      const [sentence, payment] = await Promise.all([v5 ? escrow.recipientMessage(id, tx.from, decoded[5], deadline) : escrow.recipientMessage(id, tx.from, deadline), escrow.payments(id)]);
       const [own, ownBent] = await Promise.all([
         verify.pqcVerify(owner[2], mine4, sentence),
         verify.pqcVerify(owner[2], hexlify(bent), sentence),
       ]);
-      const secretOk = keccak256(decoded[2]) === payment[5];
+      const secretOk = keccak256(decoded[2]) === payment[SECRET];
       // A second, independent FIPS 204 implementation (Rust, compiled to
       // WebAssembly) checks both signatures again, here in the browser.
       const [ownHere, releaseHere] = await Promise.all([
@@ -94,6 +101,11 @@ export async function askDiana(cfg, api, hash) {
         ["The same, one bit changed", answer(ownBent), !ownBent],
         ["The link secret", secretOk ? "Matches the commitment" : "Does not match", secretOk],
       ];
+      // V5: the second verifier key (signed in the Node process) also attested.
+      if (v5 && decoded[3][1]) {
+        const second = await verify.pqcVerify(await escrow.verifierKey(1), decoded[3][1], mine);
+        extra.push(["The second verifier’s signature (another process)", answer(second), second]);
+      }
     }
     return {
       block,
