@@ -825,6 +825,21 @@ async function sealedNotes(row, side, post, refresh, checks = 0) {
       sealedNotes(row, side, post, refresh, checks + 1);
     }, 8000);
 }
+// What the mobile network said about the number's SIM before a code was sent.
+function simNote(row) {
+  const c = row.simCheck;
+  if (!c) return "";
+  const days = Math.round((c.hours || 168) / 24);
+  if (c.swapped && !row.simAllowed)
+    return (
+      '<div class="notice sim-alert"><p><strong>No code was sent: this number’s SIM card changed in the last ' + days + " days.</strong> " +
+      "Whoever holds a new SIM gets the code, so check with the recipient another way, such as a call to someone who knows them or in person, before you allow it. (" + esc(c.provider) + ")</p>" +
+      action("allowSim", "I confirmed it is them: allow collection") + "</div>"
+    );
+  if (c.swapped) return '<p class="formnote">SIM changed recently; you allowed collection on ' + esc(date(row.simAllowed.at)) + " after checking with the recipient.</p>";
+  if (c.error) return '<p class="formnote">The SIM check could not answer (' + esc(c.provider) + "), so the code was sent without it.</p>";
+  return '<p class="formnote">' + esc(c.provider) + ": the SIM has not changed in the last " + days + " days.</p>";
+}
 function issued(row) {
   const done = row.state === "collected";
   // Funding, delivery and collection are separate events; show each truthfully.
@@ -889,6 +904,7 @@ function issued(row) {
         }${row.demo ? "" : '<a class="secondary" href="/ledger">View ledger</a>'}${
           cfg.payoutProof && row.sender ? '<a class="secondary" href="/proof/' + esc(row.sender) + '">Payout proof</a>' : ""
         }</div>
+        ${simNote(row)}
         ${row.demo && !done && !local ? '<p class="formnote" id="live">Listening to QoreChain: this page updates the moment the collection lands on Diana.</p>' : ""}
         ${row.demo ? proof(row) : ""}
         <div id="pq"></div>
@@ -899,6 +915,11 @@ function issued(row) {
     "issued",
   );
   stagger([...document.querySelectorAll(".timeline li")]);
+  click("#allowSim", async () => {
+    const next = await api("/api/payments/" + row.id + "/allow-sim", {});
+    status("Collection allowed. The recipient can ask for a code again.", 8000);
+    issued(next);
+  });
   if (row.demo && !done) watchCollection(row);
   if (done) {
     postQuantum(row);
