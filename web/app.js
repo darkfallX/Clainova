@@ -2023,6 +2023,19 @@ async function payoutProof() {
     status("Sealed. Only the auditor’s wallet can open it.", 8000);
   });
 }
+// The same published key on Ethereum Sepolia and on Diana (server/samekey.mjs).
+function sameKey(k, since) {
+  if (!k?.accepted) return "";
+  const l = k.last;
+  return (
+    '<section class="step samekey"><h3>The same key, two chains</h3><p class="helper">Wallet 1’s published key is also an account on Ethereum’s Sepolia testnet, at the same address. Every hour the attacker signs with that key alone on both chains.</p>' +
+    '<div class="samekey-grid"><div><strong>Ethereum Sepolia</strong><span class="' + (l.accepted ? "pq-bad" : "pq-ok") + '">' + (l.accepted ? "Accepted" : "Not accepted") + "</span><span>" +
+    (l.accepted ? "In block " + Number(l.block).toLocaleString("en") + ", the key alone signed for the account. The attacker sent 0 ETH to the account itself, so nothing was lost; a thief would have sent everything." : "The last attempt did not go through.") +
+    "</span>" + (l.hash ? '<a target="_blank" rel="noreferrer" href="https://sepolia.etherscan.io/tx/' + esc(l.hash) + '">See it on Etherscan</a>' : "") + "</div>" +
+    '<div><strong>QoreChain Diana</strong><span class="' + (l.dianaRefused === l.dianaAttacks ? "pq-ok" : "pq-bad") + '">Refused, ' + l.dianaRefused + " of " + l.dianaAttacks + "</span><span>The same key, in the same hour. Every transaction from the account also needs its registered ML-DSA-87 signature, which nobody holds.</span></div></div>" +
+    '<p class="formnote">' + k.rounds + " round" + (k.rounds === 1 ? "" : "s") + " on both chains" + (since ? " since " + esc(new Date(since * 1000).toLocaleDateString("en", { dateStyle: "medium" })) : "") + ": Ethereum accepted " + k.accepted + ", Diana accepted none.</p></section>"
+  );
+}
 async function steal() {
   let watch = null;
   if (!cfg.demo)
@@ -2036,6 +2049,7 @@ async function steal() {
         "These three wallets hold test fUSD on Diana, and their private keys are below.",
       ) +
         '<div class="copy"><p>Each is the secp256k1 key an ordinary Ethereum wallet uses; MetaMask can import it. On QoreChain that key is not enough. Every transaction from these accounts must also carry an ML-DSA-87 signature from the post-quantum key registered to it, and nobody holds that key: the recovery phrase that makes it was never stored. Test tokens have no cash value.</p></div>' +
+        sameKey(v.log?.sameKey, v.log?.since) +
         v.wallets
           .map(
             (w, i) =>
