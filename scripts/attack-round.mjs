@@ -9,6 +9,7 @@
 // Exit code 1 if Diana accepted any attack, so the failure is loud.
 import fs from "node:fs";
 import { createBait } from "../server/bait.mjs";
+import { createSameKey } from "../server/samekey.mjs";
 
 const file = process.argv[2] || "attacks.jsonl";
 const bait = createBait();
@@ -26,6 +27,12 @@ for (let i = 0; i < wallets.length; i++) {
     runner: process.env.GITHUB_RUN_ID ? "github-actions/" + process.env.GITHUB_RUN_ID : "local",
   });
 }
+// The same published key on Ethereum's Sepolia testnet: there it signs alone.
+const same = createSameKey({ privateKey: wallets[0].secp256k1PrivateKey });
+const eth = await same.round().catch((err) => ({ chain: "Ethereum Sepolia", accepted: false, reason: err.message.slice(0, 160) }));
+const line = lines.find((l) => l.wallet === same.address);
+if (line) line.ethereum = eth;
+console.log("Same key on Ethereum Sepolia: " + (eth.skipped || (eth.accepted ? "accepted, " + eth.hash : "not accepted, " + eth.reason)));
 fs.appendFileSync(file, lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
 
 const attempts = lines.flatMap((l) => l.results);
