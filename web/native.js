@@ -17,31 +17,72 @@ import { PubKey } from "cosmjs-types/cosmos/crypto/secp256k1/keys.js";
 // esbuild then fails for the browser, and with crypto marked external the bundle
 // grows from 549 KB to 1.95 MB. Its exports map has no subpath, hence the path.
 import { openEvmWindowMsg } from "../node_modules/@qorechain/wallet-adapter/src/evm-window.js";
+// QoreChain's QRC1 recovery codes, from the same package and for the same reason.
+import { pqcKeyFromRecoveryCode } from "../node_modules/@qorechain/wallet-adapter/src/recovery.js";
+import { mldsa87 } from "@qorechain/pqc";
 export const chainId = "qorechain-diana";
 // Diana's minimum gas price is 0.1 uqor. Paying 0.125 leaves headroom, and the
 // limits sit above measured use (registration 300k, window 190k, conversion
-// 450k, sponsor transfer 203k gas).
+// 450k, sponsor transfer 203k gas, key rotation 458k).
 export const nativeGas = {
   setup: 400000n,
   conversion: 600000n,
   send: 300000n,
+  rotate: 600000n,
 };
 export const nativeFee = (gas) => String(gas / 8n);
 export const qorAddress = (address) =>
   addressFromBytes(getBytes(address)).bech32;
 // The EVM address of a qor1 account: the same 20 bytes.
 export const evmAddress = (account) => getAddress(parseAddress(account).hex);
+// A wallet whose ML-DSA-87 key was moved onto a recovery code signs with that
+// key from then on (useRecoveryKey); every other wallet with the key its phrase gives.
+const recoveryKeys = new Map();
+export function useRecoveryKey(address, pqKey) {
+  if (pqKey) recoveryKeys.set(getAddress(address), pqKey);
+  else recoveryKeys.delete(getAddress(address));
+}
 export function nativeKeys(wallet) {
   const account = qorAddress(wallet.address),
     classicalKey = classicalKeyFromPrivate(
       getBytes(wallet.privateKey),
       "eth_secp256k1",
     );
-  const pqKey = deriveCanonicalPqKey({
-    address: account,
-    mnemonic: wallet.mnemonic.phrase,
-  });
+  const pqKey =
+    recoveryKeys.get(getAddress(wallet.address)) ||
+    deriveCanonicalPqKey({
+      address: account,
+      mnemonic: wallet.mnemonic.phrase,
+    });
   return { account, classicalKey, pqKey };
+}
+// The ML-DSA-87 key a QRC1 recovery code gives this account, in the shape signHybrid takes.
+export async function recoveryKey(code, account) {
+  const { publicKey, secretKey } = await pqcKeyFromRecoveryCode(code, account);
+  return { algorithmId: 1, publicKey, secretKey };
+}
+// MsgRotatePQCKey: sender, old_public_key, new_public_key, old_signature,
+// new_signature. Both keys sign the same sentence, so the chain knows the old
+// key agreed and the new key is held.
+export function rotationSentence(account, oldKey, newKey) {
+  const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  return ["qorechain-pqc-rotate-v1", chainId, 1, account, hex(oldKey), hex(newKey)].join("|");
+}
+export function rotationMsg(account, oldPq, newPq) {
+  const bytes = new TextEncoder().encode(rotationSentence(account, oldPq.publicKey, newPq.publicKey));
+  const value = BinaryWriter.create()
+    .uint32(10)
+    .string(account)
+    .uint32(18)
+    .bytes(oldPq.publicKey)
+    .uint32(26)
+    .bytes(newPq.publicKey)
+    .uint32(34)
+    .bytes(mldsa87.sign(oldPq.secretKey, bytes))
+    .uint32(42)
+    .bytes(mldsa87.sign(newPq.secretKey, bytes))
+    .finish();
+  return { typeUrl: "/qorechain.pqc.v1.MsgRotatePQCKey", value };
 }
 export function convertFusd(account, recipient, token, amount) {
   const coin = Coin.encode({
@@ -64,6 +105,7 @@ export function signedNative(keys, info, targets, conversion, mode) {
     {
       "/cosmos.evm.erc20.v1.MsgConvertCoin": nativeGas.conversion,
       "/cosmos.bank.v1beta1.MsgSend": nativeGas.send,
+      "/qorechain.pqc.v1.MsgRotatePQCKey": nativeGas.rotate,
     }[conversion?.typeUrl] || nativeGas.setup;
   const msg =
     conversion ||
@@ -287,6 +329,22 @@ export async function openWindow(wallet, targets, api, progress, conversion) {
 }
 export async function prepareKey(wallet, api, progress) {
   await setup(wallet, api, progress);
+}
+// Moves the account's ML-DSA-87 key onto the key a recovery code gives, in one
+// hybrid transaction signed with the current key. Afterwards only the new key
+// signs for this account.
+export async function rotateToRecovery(wallet, api, progress, code) {
+  const keys = await setup(wallet, api, progress);
+  const next = await recoveryKey(code, keys.account);
+  progress("Moving your post-quantum key onto your recovery code…");
+  const response = await submit(
+    keys,
+    api,
+    (info) => signedNative(keys, info, null, rotationMsg(keys.account, keys.pqKey, next)),
+    "key rotation",
+  );
+  useRecoveryKey(wallet.address, next);
+  return { hash: response.txhash, pqKey: next };
 }
 // Calls the escrow or the token from the wallet's own native account. Each call
 // is a MsgCrossVMCall inside one hybrid-signed transaction, so the chain checks
