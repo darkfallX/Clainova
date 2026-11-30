@@ -96,17 +96,18 @@ contract ClainovaPocket {
 
     /// @notice Send fUSD with the owner's signature, within today's limit.
     function send(address to, uint128 amount, uint64 deadline, bytes calldata signature) external nonReentrant {
-        _owner(signature, sendMessage(to, amount, nonce, deadline), deadline);
+        uint64 used = nonce;
+        _owner(signature, sendMessage(to, amount, used, deadline), deadline);
         uint64 today = uint64(block.timestamp / 1 days);
         if (today != day) {
             day = today;
             spentToday = 0;
         }
-        require(to != address(0) && amount > 0 && spentToday + amount <= dailyLimit, "Over the daily limit");
+        require(to != address(0) && amount > 0 && uint256(spentToday) + amount <= dailyLimit, "Over the daily limit");
         spentToday += amount;
         (bool ok, bytes memory result) = address(token).call(abi.encodeCall(IPocketToken.transfer, (to, amount)));
         require(ok && (result.length == 0 || (result.length == 32 && abi.decode(result, (bool)))), "Transfer failed");
-        emit Sent(nonce - 1, to, amount);
+        emit Sent(used, to, amount);
     }
 
     function limitMessage(uint128 limit, uint64 intentNonce, uint64 deadline) public view returns (bytes memory) {
