@@ -1873,3 +1873,12 @@ dialog[open]::backdrop {
 .reveal-row .helper {
   min-height: 1.4em;
 }
+
+/* A SIM-swap refusal on the organiser's payment page. */
+.sim-alert {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  border-color: var(--red);
+  background: var(--red-tint);
+}
