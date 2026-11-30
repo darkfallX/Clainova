@@ -137,28 +137,29 @@ const E = require("ethers");
     assert.equal(await token.balanceOf(bob.address), 10000000n);
   });
 
-  it("lowers the limit at once, raises it only after 48 hours", async () => {
-    const limit = async (n) => {
+  it("lets the owner's key alone lower the limit, but raising it also needs the recovery key", async () => {
+    const limit = async (n, attest) => {
       const deadline = (await now()) + 300;
-      return pocket.setLimit(n, deadline, await signed(owner, await pocket.limitMessage(n, await pocket.nonce(), deadline)));
+      const bytes = await pocket.limitMessage(n, await pocket.nonce(), deadline);
+      const sig = await signed(owner, bytes);
+      return attest
+        ? pocket.setLimit(n, deadline, sig, attest.publicKey, await signed(attest, bytes))
+        : pocket.setLimit(n, deadline, sig, "0x", "0x");
     };
     await (await limit(1000000)).wait();
     assert.equal(await pocket.dailyLimit(), 1000000n);
     await assert.rejects(send(bob.address, 1000001), /Over the daily limit/);
-    await (await limit(9000000)).wait();
-    assert.equal(await pocket.currentLimit(), 1000000n);
-    await assert.rejects(send(bob.address, 2000000), /Over the daily limit/);
-    await wait(48 * 3600 - 10);
-    await assert.rejects(send(bob.address, 2000000), /Over the daily limit/);
-    await wait(10);
-    assert.equal(await pocket.currentLimit(), 9000000n);
+    // A stolen device key alone can't lift the limit, nor with a key of its own.
+    await assert.rejects(limit(9000000), /Invalid recovery attestation/);
+    await assert.rejects(limit(9000000, stranger), /Invalid recovery attestation/);
+    // An attestation of other bytes is refused too.
+    const deadline = (await now()) + 300;
+    const sig = await signed(owner, await pocket.limitMessage(9000000, await pocket.nonce(), deadline));
+    const other = await signed(verifier, await pocket.limitMessage(8000000, await pocket.nonce(), deadline));
+    await assert.rejects(pocket.setLimit(9000000, deadline, sig, verifier.publicKey, other), /Invalid recovery attestation/);
+    await (await limit(9000000, verifier)).wait();
     await (await send(bob.address, 9000000)).wait();
     assert.equal(await pocket.dailyLimit(), 9000000n);
-    // A lower limit also cancels a raise that is still waiting.
-    await (await limit(20000000)).wait();
-    await (await limit(2000000)).wait();
-    await wait(48 * 3600);
-    assert.equal(await pocket.currentLimit(), 2000000n);
     await assert.rejects(limit(0), /Invalid limit/);
   });
 
@@ -212,31 +213,35 @@ const E = require("ethers");
     await assert.rejects(pocket.startRecovery(bob.address, old.deadline, verifier.publicKey, old.sig), /Signature expired/);
   });
 
-  it("finishes a recovery only into an account with a possession-proven key, and drops a raise queued before it", async () => {
+  it("finishes a recovery only into an account with a possession-proven key", async () => {
     await (await registry.set(bob.address, true, 1, newOwner.publicKey, false)).wait();
-    const deadline = (await now()) + 300;
-    await (await pocket.setLimit(9000000, deadline, await signed(owner, await pocket.limitMessage(9000000, 0, deadline)))).wait();
     const p = await recoveryProof(bob.address);
     await (await pocket.startRecovery(bob.address, p.deadline, verifier.publicKey, p.sig)).wait();
     await wait(48 * 3600);
     await assert.rejects(pocket.finishRecovery(), /Register a possession-proven ML-DSA key/);
     await (await registry.set(bob.address, true, 1, newOwner.publicKey, true)).wait();
     await (await pocket.finishRecovery()).wait();
-    assert.equal(await pocket.currentLimit(), 5000000n);
-    assert.equal(await pocket.limitReadyAt(), 0n);
+    assert.equal(await pocket.owner(), bob.address);
   });
 
-  it("lets the owner replace the recovery key, and the old one stops at once", async () => {
+  it("replaces the recovery key with the owner's and the current recovery key's signatures, and the old one stops at once", async () => {
     const deadline = (await now()) + 300;
-    const sig = await signed(owner, await pocket.recoveryKeyMessage(keyHash(stranger), 0, deadline));
-    await (await pocket.setRecoveryKey(keyHash(stranger), deadline, sig)).wait();
+    const bytes = await pocket.recoveryKeyMessage(keyHash(stranger), 0, deadline);
+    const sig = await signed(owner, bytes);
+    // The owner's key alone, or with an attestation by the new key, is not enough.
+    await assert.rejects(pocket.setRecoveryKey(keyHash(stranger), deadline, sig, "0x", "0x"), /Invalid recovery attestation/);
+    await assert.rejects(
+      pocket.setRecoveryKey(keyHash(stranger), deadline, sig, stranger.publicKey, await signed(stranger, bytes)),
+      /Invalid recovery attestation/,
+    );
+    await (await pocket.setRecoveryKey(keyHash(stranger), deadline, sig, verifier.publicKey, await signed(verifier, bytes))).wait();
     assert.equal(await pocket.recoveryKeyHash(), keyHash(stranger));
     const p = await recoveryProof(bob.address);
     await assert.rejects(pocket.startRecovery(bob.address, p.deadline, verifier.publicKey, p.sig), /Invalid recovery attestation/);
     const q = await recoveryProof(bob.address, { key: stranger });
     await (await pocket.startRecovery(bob.address, q.deadline, stranger.publicKey, q.sig)).wait();
     const zero = await signed(owner, await pocket.recoveryKeyMessage(E.ZeroHash, 1, deadline));
-    await assert.rejects(pocket.setRecoveryKey(E.ZeroHash, deadline, zero), /Invalid key/);
+    await assert.rejects(pocket.setRecoveryKey(E.ZeroHash, deadline, zero, "0x", "0x"), /Invalid key/);
   });
 
   // ------------------------------------------------------------- ERC-1271
@@ -266,7 +271,7 @@ const E = require("ethers");
     const deadline = (await now()) + 300;
     // A valid owner signature for the next nonce, so only the guard can refuse it.
     const limitSig = await signed(owner, await p.limitMessage(1, 1, deadline));
-    await (await probe.arm(p.target, p.interface.encodeFunctionData("setLimit", [1, deadline, limitSig]))).wait();
+    await (await probe.arm(p.target, p.interface.encodeFunctionData("setLimit", [1, deadline, limitSig, "0x", "0x"]))).wait();
     await (await send(bob.address, 1000, { on: p })).wait();
     assert.equal(await probe.tried(), true);
     assert.equal(await probe.lastError(), p.interface.encodeErrorResult("Error", ["Reentrant call"]));
