@@ -1882,3 +1882,33 @@ dialog[open]::backdrop {
   border-color: var(--red);
   background: var(--red-tint);
 }
+
+/* Same key, two chains, on /try/steal. */
+.samekey-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.samekey-grid > div {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.samekey-grid span {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.samekey-grid span.pq-ok {
+  color: #235a4e;
+  font-weight: 600;
+}
+.samekey-grid span.pq-bad {
+  color: #a3261b;
+  font-weight: 600;
+}
