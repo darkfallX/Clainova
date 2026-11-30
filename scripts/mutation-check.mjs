@@ -97,7 +97,7 @@ for (const [file, mutants] of files.filter(([f]) => !only || f.endsWith(only + "
           // Many failing tests print long traces; the default 1 MB buffer would cut
           // off the summary line and make a caught mutant look missed.
           maxBuffer: 256 * 1024 * 1024,
-          env: { ...process.env, ESCROW_ONLY: file.split("/").pop().replace(".sol", "") },
+          env: { ...process.env, MUTATION: "1", ESCROW_ONLY: file.split("/").pop().replace(".sol", "") },
         });
       } catch (e) {
         out = (e.stdout || "") + (e.stderr || "");
