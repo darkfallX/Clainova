@@ -8,6 +8,7 @@ import { openStore } from "./store.mjs";
 import { authority, liveAdapters, remoteAuthority } from "./network.mjs";
 import { spawn } from "node:child_process";
 import { smsChannel } from "./sms.mjs";
+import { whatsappChannel, emailChannel, telegramChannel } from "./channels.mjs";
 import { createBait } from "./bait.mjs";
 import { createProbes } from "./probe.mjs";
 import { createWatch, DEPLOYED_AT } from "./watch.mjs";
@@ -89,6 +90,12 @@ async function separateVerifier() {
 const signer = (await separateVerifier()) || authority(key("VERIFIER_SEED"));
 console.log("Verifier key: " + (signer.where || "in-process") + ".");
 const live = local ? null : await liveAdapters(env, signer, store, smsChannel(env, folder));
+// Optional delivery channels; each needs its own token in the environment.
+const channels = local ? {} : { whatsapp: whatsappChannel(env), email: emailChannel(env), telegram: telegramChannel(env) };
+channels.telegram
+  ?.register(origin + "/api/telegram")
+  .then(() => console.log("Telegram webhook registered."))
+  .catch((e) => console.warn("Telegram webhook not registered: " + e.message));
 const app = service({
   store,
   authority: signer,
@@ -99,6 +106,7 @@ const app = service({
     organiser: (env.ORGANISER_NAME || "").trim().slice(0, 40),
     cohort: env.COHORT === "field" ? "field" : "team",
     contract: local ? undefined : env.ESCROW_ADDRESS,
+    channels,
   },
 });
 // Public bait wallets for /try/steal, attacked every hour on the live network.
@@ -358,6 +366,27 @@ async function handle(req, res) {
     }
     return store.sign("visitor:" + id);
   }
+  // Telegram's webhook carries its own secret header instead of our origin.
+  if (req.method === "POST" && pathname === "/api/telegram") {
+    const tg = channels.telegram;
+    requireThat(tg && equal(String(req.headers["x-telegram-bot-api-secret-token"] || ""), tg.secret), "Page unavailable.", 404);
+    let size = 0;
+    const chunks = [];
+    for await (const chunk of req) {
+      size += chunk.length;
+      requireThat(size <= 20000, "Request too large.", 413);
+      chunks.push(chunk);
+    }
+    let update = null;
+    try {
+      update = JSON.parse(Buffer.concat(chunks).toString());
+    } catch {}
+    // Always answer 200 so Telegram does not resend; the bot replies in chat.
+    await app.telegram(update).catch((e) => console.warn("Telegram update failed: " + e.message));
+    res.setHeader("Content-Type", "application/json");
+    res.end('{"ok":true}');
+    return;
+  }
   let b = {};
   if (req.method === "POST") {
     requireThat(
@@ -409,6 +438,7 @@ async function handle(req, res) {
       sponsored: app.sponsored,
       demo: app.demo,
       demoSend: app.demo && app.sponsored,
+      email: !!channels.email,
       demoPool: app.pool(),
     };
   else if (route === "POST /api/try") {
@@ -504,7 +534,7 @@ async function handle(req, res) {
     const link = parts[2];
     if (req.method === "GET" && !action) data = await app.open(link);
     if (req.method === "POST") {
-      if (action === "code") data = await app.code(link);
+      if (action === "code") data = await app.code(link, b.via === "whatsapp" ? "whatsapp" : "sms");
       if (action === "verify") data = await app.verify(link, b.code);
       if (action === "attest")
         data = await app.attest(link, b.token, b.destination);
