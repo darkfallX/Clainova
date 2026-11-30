@@ -14,3 +14,6 @@ jobs:
     steps:
       - name: Visit the health check
         run: curl --fail --silent --show-error --max-time 120 --retry 2 https://clainova.onrender.com/api/health > /dev/null
+      # The second verifier key's host, once it exists. A miss here is not a failure.
+      - name: Visit the cosigner
+        run: curl --silent --max-time 120 https://clainova-cosigner.onrender.com/health > /dev/null || true
