@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:6b0fed42-d7d0-531b-8919-4c2029554e98",
+  "serialNumber": "urn:uuid:79a9e817-575d-504e-8586-bab544a891ba",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-30T02:09:50Z",
+    "timestamp": "2026-11-30T04:27:06Z",
     "tools": {
       "components": [
         {
@@ -184,7 +184,7 @@
       },
       {
         "name": "qorescan:chain:protocol-features",
-        "value": "353 enabled at height 11002745 (33 PQC-related listed)"
+        "value": "353 enabled at height 11008393 (33 PQC-related listed)"
       },
       {
         "name": "qorescan:chain:pqc:hybrid-signature-mode",
@@ -579,7 +579,7 @@
           {
             "location": "https://api-testnet.qore.host/cosmos/base/tendermint/v1beta1/validatorsets/latest?pagination.limit=1000",
             "symbol": "validators[].pub_key",
-            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11002747"
+            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11008394"
           }
         ]
       },
@@ -848,19 +848,19 @@
           },
           {
             "location": "ClainovaPocket.sol",
-            "line": 238,
+            "line": 239,
             "symbol": "keccak256",
             "additionalContext": "Keccak-256 hash"
           },
           {
             "location": "ClainovaPocket.sol",
-            "line": 269,
+            "line": 270,
             "symbol": "keccak256",
             "additionalContext": "Keccak-256 hash"
           },
           {
             "location": "ClainovaPocket.sol",
-            "line": 277,
+            "line": 278,
             "symbol": "keccak256",
             "additionalContext": "Keccak-256 hash"
           },
@@ -1019,31 +1019,31 @@
           },
           {
             "location": "ClainovaPocket.sol",
-            "line": 214,
+            "line": 215,
             "symbol": "pqcVerify",
             "additionalContext": "QoreChain pqcVerify precompile (0x0A01): ML-DSA-87 signature verification"
           },
           {
             "location": "ClainovaPocket.sol",
-            "line": 220,
+            "line": 221,
             "symbol": "pqcKeyStatus",
             "additionalContext": "QoreChain pqcKeyStatus precompile (0x0A02): reads an account's registered ML-DSA-87 key"
           },
           {
             "location": "ClainovaPocket.sol",
-            "line": 228,
+            "line": 229,
             "symbol": "pqcKeyStatus",
             "additionalContext": "QoreChain pqcKeyStatus precompile (0x0A02): reads an account's registered ML-DSA-87 key"
           },
           {
             "location": "ClainovaPocket.sol",
-            "line": 239,
+            "line": 240,
             "symbol": "pqcVerify",
             "additionalContext": "QoreChain pqcVerify precompile (0x0A01): ML-DSA-87 signature verification"
           },
           {
             "location": "ClainovaPocket.sol",
-            "line": 245,
+            "line": 246,
             "symbol": "pqcVerify",
             "additionalContext": "QoreChain pqcVerify precompile (0x0A01): ML-DSA-87 signature verification"
           },
@@ -1754,7 +1754,7 @@
           {
             "location": "https://api-testnet.qore.host/cosmos/base/tendermint/v1beta1/validatorsets/latest?pagination.limit=1000",
             "symbol": "validators[].pub_key",
-            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11002747"
+            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11008394"
           }
         ]
       },
