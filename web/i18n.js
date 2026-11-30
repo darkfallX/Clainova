@@ -164,6 +164,8 @@ const WORDS = {
     "Har yanzu wanda ya aiko bai saka kuɗin ba.",
     "Ẹni tó fi ránṣẹ́ kò tíì fi owó sínú ìsanwó yìí.",
   ],
+  "Code on this page": ["Code sur cette page", "Msimbo kwenye ukurasa huu", "Lambar sirri a wannan shafi", "Kóòdù lójú ìwé yìí"],
+  "Sealed notes": ["Notes scellées", "Ujumbe uliofungwa", "Saƙonnin sirri", "Àwọn àkọsílẹ̀ àṣírí"],
   "Pay your own fees": ["Payez vos propres frais", "Lipa ada zako mwenyewe", "Biya kuɗin aikinka da kanka", "San owó iṣẹ́ tìrẹ fúnra rẹ"],
   "Swap 0.01 fUSD for fees": ["Échanger 0,01 fUSD contre des frais", "Badilisha 0.01 fUSD kwa ada", "Musanya 0.01 fUSD don kuɗin aiki", "Pààrọ̀ 0.01 fUSD fún owó iṣẹ́"],
   "Recovery code": ["Code de récupération", "Msimbo wa kurejesha", "Lambar dawowa", "Kóòdù ìmúpadàbọ̀sípò"],
