@@ -130,7 +130,8 @@ export async function askDiana(cfg, api, hash, { funding } = {}) {
       // V5: the second verifier key (signed in the Node process) also attested.
       if (v5 && decoded[3][1]) {
         const second = await verify.pqcVerify(await escrow.verifierKey(1), decoded[3][1], mine);
-        extra.push(["The second verifier’s signature (another process)", answer(second), second]);
+        const where = String(cfg.secondVerifier || "").startsWith("separate host") ? "another host" : "another process";
+        extra.push(["The second verifier’s signature (" + where + ")", answer(second), second]);
       }
     }
     // QoreChain's own classification of this payment's transactions.
