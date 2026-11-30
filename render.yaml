@@ -59,3 +59,34 @@ services:
         sync: false
       - key: SPONSOR_MNEMONIC
         sync: false
+
+  # The second V5 verifier key on its own host (cosigner/server.mjs). Before it
+  # signs, it reads Diana itself: the payment is open, its phone commitment is
+  # the one stored on chain, the wallet's ML-DSA-87 key is proven. It publishes
+  # everything it signs at /log. The main service uses it once COSIGNER_URL is
+  # set there; until then it keeps the second key in its own process.
+  - type: web
+    name: clainova-cosigner
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    autoDeploy: true
+    dockerCommand: node cosigner/server.mjs
+    healthCheckPath: /health
+    buildFilter:
+      paths:
+        - cosigner/**
+        - server/common.mjs
+        - package.json
+        - package-lock.json
+        - Dockerfile
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: ESCROW_ADDRESS
+        value: "0x75f547c3997A4E0Ae4c84BcaC8bC31eA50E72CAc"
+      - key: COSIGNER_SEED
+        sync: false
+      - key: COSIGNER_TOKEN
+        generateValue: true
