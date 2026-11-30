@@ -125,6 +125,11 @@ const staticFiles = {
   "/app.js": ["app.js", "application/javascript"],
   "/keystore-worker.js": ["keystore-worker.js", "application/javascript"],
   "/outfit.woff2": ["outfit.woff2", "font/woff2"],
+  // Installable app: manifest, icons and the service worker (scope: the whole site).
+  "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"],
+  "/sw.js": ["sw.js", "application/javascript"],
+  "/icon-192.png": ["icon-192.png", "image/png"],
+  "/icon-512.png": ["icon-512.png", "image/png"],
 };
 // Behind a Cloudflare tunnel every request reaches the loopback socket, so
 // per-visitor limits would collapse into one bucket. Trust Cloudflare's
