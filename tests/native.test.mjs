@@ -299,3 +299,75 @@ test("the relay also forwards V4's fund and claim, and nothing more", async () =
   assert.equal(ok(approve("0x" + "11".repeat(20)), many), false);
   assert.equal(ok(fund4, approve()), false);
 });
+
+// Recovery codes: MsgRotatePQCKey moves the account's ML-DSA-87 key onto the
+// key a QRC1 code gives, signed by both keys over QoreChain's rotation sentence.
+import { mldsa87 } from "@qorechain/pqc";
+import { rotationMsg, rotationSentence, recoveryKey, useRecoveryKey, signedNative } from "../web/native.js";
+import { allowedTransaction } from "../server/native.mjs";
+import { generatePqcRecoveryCode } from "../node_modules/@qorechain/wallet-adapter/src/recovery.js";
+
+test("a recovery code gives the same ML-DSA-87 key as QoreChain's SDK", async () => {
+  const sdk = await import("@qorechain/sdk");
+  const account = nativeKeys(Wallet.createRandom()).account;
+  const code = await generatePqcRecoveryCode();
+  assert.match(code, /^QRC1(-[0-9A-HJKMNP-TV-Z]{4}){14}$/);
+  const mine = await recoveryKey(code, account);
+  assert.deepEqual(Buffer.from(mine.publicKey), Buffer.from(sdk.pqcKeyFromRecoveryCode(code, account).publicKey));
+  assert.equal(mine.publicKey.length, 2592);
+  // Bound to the account: the same code gives another account another key.
+  const other = await recoveryKey(code, nativeKeys(Wallet.createRandom()).account);
+  assert.notDeepEqual(Buffer.from(other.publicKey), Buffer.from(mine.publicKey));
+});
+
+test("the rotation is signed by the old and the new key over the SDK's exact sentence", async () => {
+  const { rotationSignBytes } = await import("@qorechain/sdk");
+  const keys = nativeKeys(Wallet.createRandom());
+  const next = await recoveryKey(await generatePqcRecoveryCode(), keys.account);
+  const sentence = rotationSentence(keys.account, keys.pqKey.publicKey, next.publicKey);
+  assert.equal(sentence, rotationSignBytes("qorechain-diana", 1, keys.account, keys.pqKey.publicKey, next.publicKey));
+  const msg = rotationMsg(keys.account, keys.pqKey, next);
+  assert.equal(msg.typeUrl, "/qorechain.pqc.v1.MsgRotatePQCKey");
+  // Field by field: sender, old key, new key, old signature, new signature.
+  const fields = [];
+  const { BinaryReader } = await import("cosmjs-types/binary.js");
+  const r = new BinaryReader(msg.value);
+  while (r.pos < r.len) {
+    const tag = r.uint32();
+    fields.push([tag >>> 3, tag >>> 3 === 1 ? r.string() : r.bytes()]);
+  }
+  assert.deepEqual(fields.map(([n]) => n), [1, 2, 3, 4, 5]);
+  assert.equal(fields[0][1], keys.account);
+  const bytes = new TextEncoder().encode(sentence);
+  assert.ok(mldsa87.verify(keys.pqKey.publicKey, bytes, fields[3][1]));
+  assert.ok(mldsa87.verify(next.publicKey, bytes, fields[4][1]));
+  assert.ok(!mldsa87.verify(next.publicKey, bytes, fields[3][1]));
+});
+
+test("after a rotation the wallet signs with the recovery key, and only for that wallet", async () => {
+  const wallet = Wallet.createRandom();
+  const before = nativeKeys(wallet).pqKey;
+  const next = await recoveryKey(await generatePqcRecoveryCode(), nativeKeys(wallet).account);
+  useRecoveryKey(wallet.address, next);
+  try {
+    assert.deepEqual(nativeKeys(wallet).pqKey.publicKey, next.publicKey);
+    assert.deepEqual(nativeKeys(Wallet.createRandom()).pqKey.publicKey.length, 2592);
+  } finally {
+    useRecoveryKey(wallet.address, null);
+  }
+  assert.deepEqual(nativeKeys(wallet).pqKey.publicKey, before.publicKey);
+});
+
+test("the relay forwards a key rotation alone, within its size limit, and still refuses others", async () => {
+  const keys = nativeKeys(Wallet.createRandom());
+  const next = await recoveryKey(await generatePqcRecoveryCode(), keys.account);
+  const rotate = rotationMsg(keys.account, keys.pqKey, next);
+  const tx = signedNative(keys, { sequence: "4", account_number: "9" }, null, rotate);
+  const raw = encodeBase64(tx.txBytes);
+  assert.ok(raw.length > 23000 && raw.length <= 32000, "rotation size " + raw.length);
+  const { messages } = TxBody.decode(TxRaw.decode(tx.txBytes).bodyBytes);
+  assert.equal(allowedTransaction(messages, { escrow: ESCROW, token: FEST }), true);
+  assert.equal(allowedTransaction([...messages, messages[0]], { escrow: ESCROW, token: FEST }), false);
+  assert.equal(allowedTransaction([{ typeUrl: "/cosmos.bank.v1beta1.MsgSend", value: new Uint8Array() }], {}), false);
+  assert.equal(nativeGas.rotate, 600000n);
+});
