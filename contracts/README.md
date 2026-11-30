@@ -2,7 +2,7 @@
 
 | File | Status | Address on Diana |
 |---|---|---|
-| [ClainovaClaimsV4.sol](ClainovaClaimsV4.sol) | **Live since 29 November.** The app uses this one. | `0x014f92c539d57D36d7F3676a93354EB5670B934B` |
+| [ClainovaClaimsV4.sol](ClainovaClaimsV4.sol) | **Live since 29 November.** The app uses this one. Reviewed by QCAI stage 4. | `0x014f92c539d57D36d7F3676a93354EB5670B934B` |
 | [ClainovaClaimsV3.sol](ClainovaClaimsV3.sol) | Retired V3, reviewed by QCAI stage 3. | `0xEEc16Da3AD0C4187EBdeF81d91e3b6706159aDd1` |
 | [ClainovaClaims.sol](ClainovaClaims.sol) | Retired v2, kept unchanged because it is the source QCAI stages 1 and 2 reviewed. | `0x5fD1e7D06Eb60AEdDe19B4bFcEA3242F293b65F6` |
 
