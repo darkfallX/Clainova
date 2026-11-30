@@ -59,22 +59,12 @@ async function request(action, path, options = {}) {
 export async function nativeRequest(action, value, body, method, contracts = {}) {
   if (action === "broadcast" && method === "POST") {
     requireThat(
-      typeof body.raw === "string" && body.raw.length <= 23000,
+      typeof body.raw === "string" && body.raw.length <= 32000,
       "Invalid signed transaction.",
     );
     const raw = TxRaw.decode(Buffer.from(body.raw, "base64"));
     const { messages } = TxBody.decode(raw.bodyBytes);
-    requireThat(
-      (messages.length === 1 &&
-        [
-          "/qorechain.pqc.v1.MsgRegisterPQCKeyV2",
-          "/qorechain.pqc.v1.MsgOpenEVMWindow",
-          "/cosmos.evm.erc20.v1.MsgConvertCoin",
-        ].includes(messages[0].typeUrl)) ||
-        allowedCalls(messages, contracts) ||
-        allowedSwap(messages, contracts),
-      "Unsupported setup transaction.",
-    );
+    requireThat(allowedTransaction(messages, contracts), "Unsupported setup transaction.");
     return broadcast(body.raw);
   }
   if (
@@ -149,6 +139,22 @@ export function decodeCrossVm(bytes) {
 // The relay forwards cross-VM calls only to this app's escrow and token, and
 // only the calls the app makes: one claim, refund or transfer, or a deposit
 // with its approval for the escrow. Anything else is refused before Diana.
+// What the relay forwards: one setup message, this app's cross-VM calls, or the fee swap.
+export const SETUP_MESSAGES = [
+  "/qorechain.pqc.v1.MsgRegisterPQCKeyV2",
+  "/qorechain.pqc.v1.MsgOpenEVMWindow",
+  "/cosmos.evm.erc20.v1.MsgConvertCoin",
+  // Moving the key onto a recovery code. The chain checks that the sender
+  // signed it, with both the old and the new key.
+  "/qorechain.pqc.v1.MsgRotatePQCKey",
+];
+export function allowedTransaction(messages, contracts = {}) {
+  return (
+    (messages.length === 1 && SETUP_MESSAGES.includes(messages[0].typeUrl)) ||
+    allowedCalls(messages, contracts) ||
+    allowedSwap(messages, contracts)
+  );
+}
 const KEM = "/qorechain.pqc.v1.MsgRegisterKEMKey";
 // MsgRegisterKEMKey: sender, algorithm_id (2 is ML-KEM-1024), public_key.
 export function decodeKem(bytes) {
