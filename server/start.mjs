@@ -166,6 +166,15 @@ const assistants =
 // Watchtower: every hour, check on Diana that the escrow holds every open payment.
 const deployedAt = live && DEPLOYED_AT[String(env.ESCROW_ADDRESS || "").toLowerCase()];
 const watch = deployedAt ? createWatch({ escrow: live.escrow, rpc: live.rpc, fromBlock: deployedAt }) : null;
+// The second key's host sleeps on Render's free plan like this one. The site
+// keeps itself awake (end of this file); the cosigner is woken as soon as
+// someone opens an invitation, so it is up by the time they type their code.
+let cosignerWoken = 0;
+function wakeCosigner() {
+  if (!env.COSIGNER_URL || Date.now() - cosignerWoken < 300000) return;
+  cosignerWoken = Date.now();
+  fetch(env.COSIGNER_URL.replace(/\/$/, "") + "/health", { signal: AbortSignal.timeout(90000) }).catch(() => {});
+}
 // /judges reads two outside files; keep each for ten minutes.
 const fetched = new Map();
 async function outside(url) {
@@ -622,6 +631,7 @@ async function handle(req, res) {
       data = await app.operatorNote(owner, parts[2], b.envelope);
   } else if (parts[1] === "invite") {
     const link = parts[2];
+    wakeCosigner();
     if (req.method === "GET" && !action) data = await app.open(link);
     if (req.method === "POST") {
       if (action === "code") data = await app.code(link, b.via === "whatsapp" ? "whatsapp" : "sms");
