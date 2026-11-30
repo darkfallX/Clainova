@@ -886,7 +886,9 @@ function issued(row) {
             : local
             ? '<a class="button" href="/c/' + esc(row.link) + '">Open recipient inbox <span class="arrow" aria-hidden="true">→</span></a>'
             : ""
-        }${row.demo ? "" : '<a class="secondary" href="/ledger">View ledger</a>'}</div>
+        }${row.demo ? "" : '<a class="secondary" href="/ledger">View ledger</a>'}${
+          cfg.payoutProof && row.sender ? '<a class="secondary" href="/proof/' + esc(row.sender) + '">Payout proof</a>' : ""
+        }</div>
         ${row.demo && !done && !local ? '<p class="formnote" id="live">Listening to QoreChain: this page updates the moment the collection lands on Diana.</p>' : ""}
         ${row.demo ? proof(row) : ""}
         <div id="pq"></div>
@@ -1769,6 +1771,237 @@ const PROBES = [
   ["replay", "Replayed guardian signature", "The guardian’s real ML-DSA-87 freeze signature, already used on Diana, sent again. Each guardian signature works once."],
   ["secret", "Wrong link secret", "A wallet with a proven key, a valid attestation and its own signature, but not the secret from the invitation link. The escrow checks it against the commitment stored at funding."],
 ];
+// ------------------------------------------------------------ payout proof
+// /proof/0x…: every payment an account funded, read from Diana alone. Its owner
+// can sign in with QoreChain and seal, for one auditor, which number each
+// payment was for; the auditor's browser checks that on Diana. See
+// web/payout-proof.js for the format and server/payout.mjs for the index.
+const proofAddress = currentPath.match(/^\/proof\/(0x[0-9a-fA-F]{40})$/)?.[1] || null;
+// The saved wallet that matches this page's account, if this browser has one;
+// for an auditor, the other one. Read from the stored file, without unlocking.
+function proofWalletSlot(address) {
+  const saved = ["", ".sender"].map((slot) => {
+    try {
+      const a = JSON.parse(localStorage.getItem("clainova.keystore." + cfg.mode + slot) || "null")?.address;
+      return a ? { slot, address: "0x" + String(a).replace(/^0x/, "").toLowerCase() } : null;
+    } catch {
+      return null;
+    }
+  }).filter(Boolean);
+  const mine = saved.find((w) => w.address === address.toLowerCase());
+  const auditing = /[#&]reveal=/.test(location.hash);
+  if (auditing) return (saved.find((w) => w.address !== address.toLowerCase()) || mine || { slot: "" }).slot;
+  return (mine || { slot: "" }).slot;
+}
+async function payoutProof() {
+  const page = proofAddress;
+  if (!cfg.payoutProof) return main(title("Not available here.", "Payout proof needs the V5 escrow on Diana."), "proof");
+  main(title("Payout proof.", "Reading every payment from Diana…"), "proof");
+  const [lib, ledgerData] = await Promise.all([import("./payout.js"), api("/api/proof/" + page)]);
+  const sealed = lib.revealFromHash(location.hash);
+  // A proof link pasted into this same tab changes only the #: start over so
+  // the right wallet is chosen for the auditor.
+  onhashchange = () => /[#&]reveal=/.test(location.hash) && location.reload();
+  const mine = (cfg.signedIn || "").toLowerCase() === page.toLowerCase();
+  const states = { open: "Open", collected: "Collected", refunded: "Refunded" };
+  const amount = (p) => p.amount.replace(/\.0$/, "") + " test " + p.symbol;
+  const txLink = (fact, text) =>
+    fact
+      ? '<a target="_blank" rel="noreferrer" href="https://api-testnet.qore.host/cosmos/tx/v1beta1/txs/' + esc(fact.hash.replace(/^0x/, "")) + '">' + text + "</a>"
+      : "";
+  const when = (fact) => (fact?.time ? date(fact.time) : "");
+  const rows = ledgerData.payments;
+  const tiles = ledgerData.totals
+    .map(
+      (t) =>
+        "<div><strong>" + esc(String(+t.funded.toFixed(6))) + "</strong>test " + esc(t.symbol) + " funded in " + t.payments + " payment" + (t.payments === 1 ? "" : "s") +
+        '<span class="helper">' + esc(String(+t.paidOut.toFixed(6))) + " paid out · " + esc(String(+t.refunded.toFixed(6))) + " refunded · " + esc(String(+t.open.toFixed(6))) + " open</span></div>",
+    )
+    .join("");
+  const list = rows
+    .map(
+      (p) =>
+        '<div class="entry proof-entry" data-id="' + esc(p.id) + '"><div><strong>' + esc(amount(p)) + "</strong>" +
+        '<span class="status ' + statusClass(states[p.state] || "") + '">' + esc(p.expired ? "Expired" : states[p.state] || p.state) + "</span></div>" +
+        "<p>" +
+        "Funded " + esc(when(p.funded)) + " · " + txLink(p.funded, "transaction") +
+        (p.collected ? "<br>Collected " + esc(when(p.collected)) + " by " + esc(short(p.recipient)) + (p.payTo && p.payTo !== p.recipient ? " into " + esc(short(p.payTo)) : "") + " · " + txLink(p.collected, "transaction") : "") +
+        (p.vestSeconds ? "<br>Stream over " + Math.round(p.vestSeconds / 86400) + " days, " + esc(p.paid.replace(/\.0$/, "")) + " paid out so far" : "") +
+        (p.refunded ? "<br>Refunded " + esc(when(p.refunded)) + " · " + txLink(p.refunded, "transaction") : "") +
+        '<br><span class="code">Number: committed as ' + esc(p.phoneCommit.slice(0, 10) + "…" + p.phoneCommit.slice(-6)) + "</span>" +
+        '<span class="proof-check" id="check-' + esc(p.id.slice(2, 14)) + '"></span>' +
+        "</p></div>",
+    )
+    .join("");
+  main(
+    title("Payout proof.", "Every payment " + esc(short(page)) + " funded with Clainova, as QoreChain’s Diana testnet records it. Phone numbers stay hidden: each payment carries only a salted commitment to one.") +
+      (tiles ? '<div class="stats proof-stats">' + tiles + "</div>" : "") +
+      '<div class="log">' + (list || '<p class="empty">This account has funded no payment on the V5 escrow.</p>') + "</div>" +
+      '<p class="formnote">This page reads only Diana: each line is <span class="code">payments(id)</span> on ClainovaClaimsV5 at ' + esc(short(ledgerData.escrow)) + ", found from the account’s own transactions. Clainova’s database is not used, so it shows the same after a restart.</p>" +
+      '<section class="step" id="auditorBox"' + (sealed ? "" : " hidden") + '><h3>A sealed proof for you</h3><p class="helper">Someone sealed a payout proof to a wallet’s ML-KEM-1024 key. If it is yours, unlock it here: your browser opens it and checks every line on Diana itself.</p>' + action("openProof", "Open and check it", true) + "</section>" +
+      (sealed
+        ? '<p class="formnote"><a href="' + esc(location.pathname) + '">Organiser view</a></p>'
+        : '<section class="step"><h3>Prove which number each payment was for</h3>' +
+      (mine
+        ? '<p class="helper">Signed in with QoreChain as ' + esc(short(page)) + ". Enter the number each payment was for. A tick means it matches the commitment stored on Diana when you funded it.</p><div id=\"revealRows\"></div>" +
+          '<form class="formstack" id="sealForm"><div class="field"><label for="auditorAddr">The auditor’s wallet address</label><input id="auditorAddr" required placeholder="0x…" autocomplete="off"><span class="helper">Any Clainova wallet that has collected or paid once has an encryption key on QoreChain. Only that wallet can open the proof.</span></div><button class="primary">Sign and seal for this auditor</button></form><div id="sealedOut"></div>' +
+          '<p class="formnote"><button type="button" class="linkish" id="signOut">Sign out</button></p>'
+        : '<p class="helper">The account that funded these payments can sign in with QoreChain, using both of its keys, and seal the numbers for an auditor. The proof is signed with the ML-DSA-87 key QoreChain has on record for the account, and nobody else, Clainova included, can read it.</p>' +
+          action("siwqIn", "Sign in with QoreChain") +
+          '<p class="formnote">Have a proof file instead of a link? <label class="linkish" for="proofFile">Open it</label><input id="proofFile" type="file" accept=".txt,text/plain" hidden></p>') +
+      "</section>"),
+    "proof",
+  );
+  stagger([...document.querySelectorAll(".proof-entry")]);
+
+  // ---- the auditor: open the sealed proof and check it on Diana
+  async function audit(envelope) {
+    if (!wallet.current) {
+      modal("Open the proof", '<p class="helper">The proof is sealed to one wallet’s key. Unlock that wallet in this browser.</p>' + walletBox());
+      bindWallet(async () => {
+        close();
+        await audit(envelope);
+      });
+      return;
+    }
+    const plain = wallet.openProof(envelope);
+    if (!plain) throw Error("This proof was not sealed to this wallet’s key. Unlock the auditor’s wallet instead.");
+    status("Checking every line on Diana…");
+    const r = await lib.checkOnDiana(plain, ledgerData.escrow, page, wallet.current.address);
+    const box = el("#auditorBox");
+    box.hidden = false;
+    box.innerHTML =
+      "<h3>" + (r.ok ? "The proof holds" : "The proof does not hold") + "</h3>" +
+      '<ol class="notes">' +
+      "<li><strong>" + (r.signed ? '<span class="pq-ok">Signed by the funding account</span>' : '<span class="pq-bad">Signature refused</span>') + "</strong><span>" +
+      (r.signed
+        ? "QoreChain’s pqcVerify (0x0a01) accepted the ML-DSA-87 signature under the key pqcKeyStatus (0x0a02) reports for " + esc(short(r.statement.sender)) + ", signed " + esc(date(r.statement.at)) + "."
+        : esc(r.problems.join(" "))) +
+      "</span></li>" +
+      r.items
+        .map(
+          (x) =>
+            "<li><strong>" + esc(x.phone === "demo" ? "Sample number (demo payment)" : x.phone) + " · " +
+            (x.ok ? '<span class="pq-ok">Matches</span>' : '<span class="pq-bad">Does not match</span>') + "</strong><span>Payment " + esc(x.id.slice(2, 10).toUpperCase()) +
+            (x.payment ? ", " + esc(x.payment.state) : ", not found") +
+            (x.ok ? ": this number and salt hash to the commitment stored on Diana when " + esc(short(r.statement.sender)) + " funded it." : x.fromSender ? ": the number does not hash to the stored commitment." : ": not funded by this account.") +
+            "</span></li>",
+        )
+        .join("") +
+      "</ol>" +
+      (r.problems.length && r.signed ? '<p class="helper">' + esc(r.problems.join(" ")) + "</p>" : "") +
+      '<p class="formnote">Your browser asked Diana directly. Clainova’s server never saw this proof: it travelled after the # in the link.</p>';
+    for (const x of r.items) {
+      const mark = el("#check-" + x.id.slice(2, 14));
+      if (mark) mark.innerHTML = x.ok ? ' · <span class="pq-ok">Number shown to you: ' + esc(x.phone === "demo" ? "sample number" : x.phone) + "</span>" : ' · <span class="pq-bad">Revealed number does not match</span>';
+    }
+    status(r.ok ? "Every line holds on Diana." : "Some lines do not hold.", 8000);
+  }
+  click("#openProof", () => audit(sealed));
+  on("#proofFile", "change", async (e) => {
+    const text = (await e.target.files[0]?.text())?.trim();
+    if (text) await audit(text);
+  });
+
+  // ---- the organiser: sign in with QoreChain
+  click("#siwqIn", async () => {
+    if (!wallet.current) {
+      modal("Sign in with QoreChain", '<p class="helper">Unlock the wallet that funded these payments. It signs a sign-in message with its secp256k1 key and its ML-DSA-87 key.</p>' + walletBox());
+      bindWallet(async () => {
+        close();
+        el("#siwqIn")?.click();
+      });
+      return;
+    }
+    if (wallet.current.address.toLowerCase() !== page.toLowerCase())
+      throw Error("This wallet is " + short(wallet.current.address) + ". Only " + short(page) + ", which funded these payments, can sign in here.");
+    const fields = await api("/api/siwq");
+    const signed = await wallet.signIn(fields);
+    await api("/api/siwq", signed);
+    cfg.signedIn = page;
+    status("Signed in with QoreChain.", 5000);
+    await payoutProof();
+  });
+  click("#signOut", async () => {
+    await api("/api/siwq/out", {});
+    cfg.signedIn = null;
+    await payoutProof();
+  });
+  if (!mine || sealed) return;
+
+  // ---- the organiser, signed in: numbers, then sign and seal
+  const { salts } = await api("/api/proof/" + page + "/salts");
+  const known = {};
+  // The organiser's sealed copies on this server, if it still has them.
+  if (cfg.session)
+    for (const r of (await api("/api/payments").catch(() => ({ rows: [] }))).rows)
+      if (r.sealed && wallet.current) {
+        const plain = wallet.openForMe(r.sealed);
+        if (plain) known[r.id] = JSON.parse(plain).phone;
+      }
+  el("#revealRows").innerHTML =
+    '<div class="reveal-rows">' +
+    rows
+      .map((p) => {
+        // A demo payment commits to the word "demo" in place of a number.
+        const demo = lib.phoneCommit("demo", salts[p.id]) === p.phoneCommit;
+        const value = demo ? "demo" : known[p.id] || "";
+        return (
+          '<div class="field reveal-row"><label for="n-' + esc(p.id.slice(2, 14)) + '">' + esc(amount(p)) + " · " + esc(p.id.slice(2, 10).toUpperCase()) + "</label>" +
+          '<input id="n-' + esc(p.id.slice(2, 14)) + '" data-id="' + esc(p.id) + '" inputmode="tel" autocomplete="off" placeholder="+234…" value="' + esc(value) + '"' + (demo ? " readonly" : "") + ">" +
+          '<span class="helper" id="m-' + esc(p.id.slice(2, 14)) + '"></span></div>'
+        );
+      })
+      .join("") +
+    "</div>";
+  const commit = Object.fromEntries(rows.map((p) => [p.id, p.phoneCommit]));
+  function mark(input) {
+    const id = input.dataset.id,
+      v = input.value.replace(/[\s()-]/g, "");
+    const ok = v && lib.phoneCommit(v, salts[id]) === commit[id];
+    input.dataset.ok = ok ? "1" : "";
+    el("#m-" + id.slice(2, 14)).innerHTML = !v
+      ? "Leave empty to keep this one out of the proof."
+      : ok
+        ? '<span class="pq-ok">' + (v === "demo" ? "Demo payment: committed to the word “demo”" : "Matches the commitment on Diana") + "</span>"
+        : '<span class="pq-bad">Does not match the commitment on Diana</span>';
+  }
+  document.querySelectorAll(".reveal-row input").forEach((input) => {
+    mark(input);
+    input.addEventListener("input", () => mark(input));
+  });
+  on("#sealForm", "submit", async () => {
+    if (!wallet.current || wallet.current.address.toLowerCase() !== page.toLowerCase()) throw Error("Unlock the wallet that funded these payments first.");
+    let auditor = el("#auditorAddr").value.trim();
+    if (/^qor1/.test(auditor)) auditor = (await import("./native.js")).evmAddress(auditor);
+    if (!/^0x[0-9a-fA-F]{40}$/.test(auditor)) throw Error("Enter the auditor’s 0x or qor1 address.");
+    const items = [...document.querySelectorAll(".reveal-row input")]
+      .filter((i) => i.dataset.ok)
+      .map((i) => ({ id: i.dataset.id, phone: i.value.replace(/[\s()-]/g, ""), salt: salts[i.dataset.id] }));
+    if (!items.length) throw Error("Enter at least one number that matches its commitment.");
+    status("Signing with your ML-DSA-87 key and sealing for the auditor…");
+    const statement = lib.revealStatement({ sender: page, auditor, escrow: ledgerData.escrow, at: Math.floor(Date.now() / 1000), items });
+    const signature = wallet.signWithAccountKey(lib.statementBytes(statement));
+    const envelope = await wallet.sealProof(lib.revealBundle(statement, signature), auditor);
+    const link = lib.revealLink(location.origin, page, envelope);
+    el("#sealedOut").innerHTML =
+      '<div class="step"><h3>Sealed for ' + esc(short(auditor)) + "</h3><p class=\"helper\">" + items.length + " payment" + (items.length === 1 ? "" : "s") +
+      ", signed with your ML-DSA-87 key and sealed with ML-KEM-1024. Send the link or the file to the auditor. The proof travels after the # in the link, which browsers never send to Clainova.</p>" +
+      '<div class="actions">' + action("copyProof", "Copy link", true) + action("saveProof", "Download file") + "</div></div>";
+    click("#copyProof", async () => {
+      await navigator.clipboard.writeText(link);
+      status("Link copied.", 4000);
+    });
+    click("#saveProof", () => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([envelope], { type: "text/plain" }));
+      a.download = "clainova-payout-proof-" + page.slice(2, 8) + ".txt";
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+    status("Sealed. Only the auditor’s wallet can open it.", 8000);
+  });
+}
 async function steal() {
   let watch = null;
   if (!cfg.demo)
@@ -1931,9 +2164,9 @@ function legal() {
 async function start() {
   cfg = await api("/api/config");
   local = cfg.mode === "rehearsal";
-  wallet = lazyWallet(cfg, api, status, demoSend ? ".sender" : "");
+  wallet = lazyWallet(cfg, api, status, demoSend ? ".sender" : proofAddress ? proofWalletSlot(proofAddress) : "");
   // Fetched once the page has been drawn, before anyone needs it.
-  if (link || currentPath.startsWith("/try") || cfg.session) setTimeout(wallet.preload, 400);
+  if (link || currentPath.startsWith("/try") || proofAddress || cfg.session) setTimeout(wallet.preload, 400);
   el("#network").textContent = local ? "Local rehearsal" : "Diana testnet";
   const nav =
     currentPath === "/"
@@ -1944,9 +2177,10 @@ async function start() {
   if (nav) el(nav).setAttribute("aria-current", "page");
   // A testnet recipient has no organiser session, so the organiser menu
   // would only lead to a sign-in page. Rehearsal keeps it for the demo.
-  if ((link || currentPath.startsWith("/try")) && !local) el(".bar nav").hidden = true;
+  if ((link || currentPath.startsWith("/try") || proofAddress) && !local) el(".bar nav").hidden = true;
   if (currentPath === "/try") return tryDemo();
   if (currentPath === "/try/steal") return steal();
+  if (proofAddress) return payoutProof();
   if (currentPath === "/pilot") return pilot();
   if (currentPath === "/assist") return assist();
   // A recipient’s invitation page speaks their language: English, French,
