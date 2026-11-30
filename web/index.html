@@ -9,6 +9,10 @@
       content="Send a test payment to a phone number. Recipients verify their number and collect into their own QoreChain wallet."
     />
     <title>Clainova · Payment counter</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon-192.png" type="image/png" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
     <link rel="stylesheet" href="/styles.css" />
     <script src="/app.js" type="module"></script>
   </head>
@@ -29,7 +33,7 @@
     <main id="main" tabindex="-1"><p class="loading">Loading Clainova…</p></main>
     <footer>
       <span class="word">Clainova</span><span>Phone-to-wallet payments</span>
-      <div><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+      <div><button type="button" class="linkish" id="install" hidden>Install app</button><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
     </footer>
     <dialog id="review" aria-labelledby="dialogTitle">
       <form method="dialog">
