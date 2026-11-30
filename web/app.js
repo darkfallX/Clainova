@@ -1351,6 +1351,7 @@ const PROBES = [
   ["secret", "Wrong link secret", "A wallet with a proven key, a valid attestation and its own signature, but not the secret from the invitation link. The escrow checks it against the commitment stored at funding."],
 ];
 async function steal() {
+  let watch = null;
   if (!cfg.demo)
     return main(title("Not available here.", "This server has no public test wallets."), "try");
   const qor = (uqor) => (uqor == null ? "—" : (uqor / 1e6).toFixed(2));
@@ -1414,14 +1415,15 @@ async function steal() {
         '<div class="actions">' +
         action("attackNow", "Run the six attacks now", true) +
         "</div></section>" +
-        '<section class="step"><h3>Attack the contract’s own checks</h3><p class="helper">Each button asks ClainovaClaimsV3 on Diana to pay out with something forged. It is a read-only call: nothing is sent and nothing can move, and you see Diana’s answer word for word.</p><ol class="notes" id="probes">' +
+        '<section class="step"><h3>Attack the contract’s own checks</h3><p class="helper">Each button asks ClainovaClaimsV' + ((cfg.version || 3) >= 4 ? "4" : "3") + ' on Diana to pay out with something forged. It is a read-only call: nothing is sent and nothing can move, and you see Diana’s answer word for word.</p><ol class="notes" id="probes">' +
         PROBES.filter(([kind]) => kind !== "secret" || (cfg.version || 3) >= 4).map(
           ([kind, label, what]) =>
             "<li><strong>" + esc(label) + '</strong><span>' + esc(what) + '</span><span class="probe" id="probe-' + kind + '"></span>' +
             action("run-" + kind, "Try it") +
             "</li>",
         ).join("") +
-        "</ol></section>",
+        "</ol></section>" +
+        watchSection(watch),
       "steal",
     );
     for (const [kind] of PROBES.filter(([kind]) => kind !== "secret" || (cfg.version || 3) >= 4))
@@ -1445,7 +1447,26 @@ async function steal() {
       status("Round finished.", 4000);
     });
   }
-  draw(await api("/api/bait"));
+  const [bait, watched] = await Promise.all([api("/api/bait"), api("/api/watch").catch(() => null)]);
+  watch = watched;
+  draw(bait);
+}
+// The hourly watchtower: does the escrow hold every payment it still owes?
+function watchSection(w) {
+  const last = w?.checks?.[0];
+  if (!last) return "";
+  const ok = w.checks.filter((c) => c.covered).length;
+  return (
+    '<section class="step"><h3>Can the escrow pay everyone it owes?</h3><p class="helper">Every hour the server finds every payment ever funded into the escrow from Diana itself, not from its own database, and compares what is still owed with the fUSD the escrow holds.</p>' +
+    summary([
+      ["Still owed", money(Number(last.owed)) + " fUSD, " + last.open + " open payment" + (last.open === 1 ? "" : "s")],
+      ["Held by the escrow", money(Number(last.balance)) + " fUSD"],
+      ["Result", last.covered ? (last.extra === "0" ? "Holds exactly what it owes" : "Holds everything it owes, plus " + money(Number(last.extra)) + " fUSD sent outside a payment") : "Holds less than it owes"],
+      ["Payments so far", last.payments + " funded · " + last.collected + " collected · " + last.refunded + " returned"],
+    ]) +
+    '<p class="formnote">Block ' + last.block + ", " + new Date(last.at * 1000).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" }) +
+    ". Checks since this server started: " + w.checks.length + ", all covered: " + (ok === w.checks.length ? "yes" : "no") + ".</p></section>"
+  );
 }
 function legal() {
   const privacy = currentPath === "/privacy";
