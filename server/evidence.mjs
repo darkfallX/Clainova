@@ -197,20 +197,20 @@ export async function readNativeEvidence(rpc, escrow, row, kind, hash) {
     const name = { funding: "fund", collection: "claim", refund: "refund" }[kind];
     requireThat(name, "Unknown payment event.");
     const idOf = (salt) => keccak256(AbiCoder.defaultAbiCoder().encode(["address", "bytes32"], [payment.sender, salt]));
+    // The salts a funding call opens: V3/V4 fund(salt, …), V4 fundMany(deposits),
+    // V5 fund(asset, deposit), fundMany(asset, deposits) and fundSent(deposit).
+    const salts = (call) => {
+      const first = call.fragment.inputs[0]?.type;
+      const one = (d) => d[0];
+      if (call.name === "fundMany") return (first === "address" ? call.args[1] : call.args[0]).map(one);
+      if (call.name === "fundSent") return [one(call.args[0])];
+      if (call.name === "fund") return [first === "address" ? one(call.args[1]) : call.args[0]];
+      return [];
+    };
     const match = calls.find((c) => {
-      // V4 can fund this payment inside a batch.
-      if (name === "fund" && c.call.name === "fundMany")
-        return c.call.args[0].some((d) => idOf(d.salt) === row.id) && c.sender === qor(payment.sender);
-      if (c.call.name !== name) return false;
       if (name === "fund")
-        return (
-          keccak256(
-            AbiCoder.defaultAbiCoder().encode(
-              ["address", "bytes32"],
-              [payment.sender, c.call.args[0]],
-            ),
-          ) === row.id && c.sender === qor(payment.sender)
-        );
+        return salts(c.call).some((salt) => idOf(salt) === row.id) && c.sender === qor(payment.sender);
+      if (c.call.name !== name) return false;
       if (name === "claim")
         return c.call.args[0] === row.id && c.sender === qor(payment.recipient);
       return c.call.args[0] === row.id;
