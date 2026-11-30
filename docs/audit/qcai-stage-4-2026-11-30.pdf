@@ -1,0 +1,669 @@
+%PDF-1.3
+%ºß¬à
+3 0 obj
+<</Type /Page
+/Parent 1 0 R
+/Resources 2 0 R
+/MediaBox [0 0 595.2799999999999727 841.8899999999999864]
+/Contents 4 0 R
+>>
+endobj
+4 0 obj
+<<
+/Length 7884
+>>
+stream
+0.5670000000000001 w
+0 G
+BT
+/F1 22 Tf
+25.2999999999999972 TL
+0.063 0.725 0.506 rg
+39.6850393700787407 785.1970866141732586 Td
+(QoreChain AI) Tj
+ET
+BT
+/F1 16 Tf
+18.3999999999999986 TL
+0.157 g
+39.6850393700787407 756.8506299212598378 Td
+(Security Audit Report) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0.392 g
+39.6850393700787407 728.5041732283464171 Td
+(Generated: 30/11/2026, 02:15:43) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0.392 g
+39.6850393700787407 714.3309448818897636 Td
+(Contract Name: ClainovaClaimsV4) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0.392 g
+39.6850393700787407 700.15771653543311 Td
+(Blockchain: ethereum) Tj
+ET
+0.78 G
+39.6850393700787407 685.9844881889763428 m
+555.5905511811024553 685.9844881889763428 l
+S
+BT
+/F1 12 Tf
+13.7999999999999989 TL
+0. g
+39.6850393700787407 657.6380314960629221 Td
+(Audit Overview) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0. g
+39.6850393700787407 629.291574803149615 Td
+(Overall Security Score: 75/100) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0. g
+39.6850393700787407 615.1183464566928478 Td
+(Risk Level: MEDIUM) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0. g
+39.6850393700787407 600.9451181102361943 Td
+(Quantum Readiness: not scored for this setting) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0. g
+39.6850393700787407 586.7718897637794271 Td
+(Total Vulnerabilities: 5) Tj
+ET
+BT
+/F1 12 Tf
+13.7999999999999989 TL
+0. g
+39.6850393700787407 544.2522047244094665 Td
+(Executive Summary) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0.235 g
+39.6850393700787407 515.9057480314959321 Td
+(This contract implements a secure payment system requiring multiple verifications before funds can be claimed. It) Tj
+T* (includes mechanisms for guardian control, verifier rotation, and refund handling. However, there are concerns) Tj
+T* (regarding reentrancy risks, access control limitations, and potential integer overflows. The use of external interfaces) Tj
+T* (and custom logic introduces some complexity that could be simplified for better security.) Tj
+ET
+0.78 G
+0.5670000000000001 w
+0.78 G
+0.5670000000000001 w
+0.06 0.73 0.51 rg
+0.78 G
+0. w
+0.06 0.73 0.51 rg
+40. 430.8663779527558404 111.2851098900808182 -21.4999999999999964 re
+f
+BT
+/F2 10 Tf
+11.5 TL
+1. g
+45. 417.3663779527558972 Td
+(Vulnerability) Tj
+ET
+0.06 0.73 0.51 rg
+0.78 G
+0. w
+0.06 0.73 0.51 rg
+151.285109890080804 430.8663779527558404 48.6000000000000014 -21.4999999999999964 re
+f
+BT
+/F2 10 Tf
+11.5 TL
+1. g
+156.285109890080804 417.3663779527558972 Td
+(Severity) Tj
+ET
+0.06 0.73 0.51 rg
+0.78 G
+0. w
+0.06 0.73 0.51 rg
+199.8851098900808267 430.8663779527558404 114.3100000000000165 -21.4999999999999964 re
+f
+BT
+/F2 10 Tf
+11.5 TL
+1. g
+204.8851098900807983 417.3663779527558972 Td
+(Location) Tj
+ET
+0.06 0.73 0.51 rg
+0.78 G
+0. w
+0.06 0.73 0.51 rg
+314.1951098900808574 430.8663779527558404 241.0848901098269152 -21.4999999999999964 re
+f
+BT
+/F2 10 Tf
+11.5 TL
+1. g
+319.1951098900808574 417.3663779527558972 Td
+(Recommendation) Tj
+ET
+0.78 G
+0.5670000000000001 w
+0.96 g
+0.78 G
+0. w
+0.96 g
+40. 409.3663779527558404 111.2851098900808182 -30.6999999999999993 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+45. 396.71637795275592 Td
+(Potential Reentrancy via) Tj
+T* (External Calls) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+151.285109890080804 409.3663779527558404 48.6000000000000014 -30.6999999999999993 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+156.285109890080804 396.71637795275592 Td
+(HIGH) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+199.8851098900808267 409.3663779527558404 114.3100000000000165 -30.6999999999999993 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+204.8851098900807983 396.71637795275592 Td
+(ClainovaClaimsV4.sol:179) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+314.1951098900808574 409.3663779527558404 241.0848901098269152 -30.6999999999999993 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+319.1951098900808574 396.71637795275592 Td
+(Use OpenZeppelin's ReentrancyGuard or ensure all) Tj
+T* (external calls are made before any state changes.) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+40. 378.6663779527558518 111.2851098900808182 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+45. 366.0163779527559313 Td
+(Guardian Key) Tj
+T* (Management) Tj
+T* (Vulnerability) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+151.285109890080804 378.6663779527558518 48.6000000000000014 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+156.285109890080804 366.0163779527559313 Td
+(MEDIUM) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+199.8851098900808267 378.6663779527558518 114.3100000000000165 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+204.8851098900807983 366.0163779527559313 Td
+(ClainovaClaimsV4.sol:74) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+314.1951098900808574 378.6663779527558518 241.0848901098269152 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+319.1951098900808574 366.0163779527559313 Td
+(Implement a multi-signature mechanism or time-lock for) Tj
+T* (guardian key updates.) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+40. 337.6163779527558404 111.2851098900808182 -30.6999999999999993 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+45. 324.96637795275592 Td
+(Potential Overflow in Tip) Tj
+T* (Calculation) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+151.285109890080804 337.6163779527558404 48.6000000000000014 -30.6999999999999993 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+156.285109890080804 324.96637795275592 Td
+(MEDIUM) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+199.8851098900808267 337.6163779527558404 114.3100000000000165 -30.6999999999999993 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+204.8851098900807983 324.96637795275592 Td
+(ClainovaClaimsV4.sol:155) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+314.1951098900808574 337.6163779527558404 241.0848901098269152 -30.6999999999999993 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+319.1951098900808574 324.96637795275592 Td
+(Use SafeMath or similar library for safe arithmetic) Tj
+T* (operations.) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+40. 306.9163779527557949 111.2851098900808182 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+45. 294.2663779527558745 Td
+(Unchecked Return) Tj
+T* (Values from External) Tj
+T* (Calls) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+151.285109890080804 306.9163779527557949 48.6000000000000014 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+156.285109890080804 294.2663779527558745 Td
+(LOW) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+199.8851098900808267 306.9163779527557949 114.3100000000000165 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+204.8851098900807983 294.2663779527558745 Td
+(ClainovaClaimsV4.sol:187) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+314.1951098900808574 306.9163779527557949 241.0848901098269152 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+319.1951098900808574 294.2663779527558745 Td
+(Ensure strict validation of return values across all external) Tj
+T* (calls.) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+40. 265.8663779527557836 111.2851098900808182 -30.6999999999999993 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+45. 253.2163779527558063 Td
+(No MEV Protection for) Tj
+T* (Refunds) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+151.285109890080804 265.8663779527557836 48.6000000000000014 -30.6999999999999993 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+156.285109890080804 253.2163779527558063 Td
+(INFO) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+199.8851098900808267 265.8663779527557836 114.3100000000000165 -30.6999999999999993 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+204.8851098900807983 253.2163779527558063 Td
+(ClainovaClaimsV4.sol:145) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+314.1951098900808574 265.8663779527557836 241.0848901098269152 -30.6999999999999993 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+319.1951098900808574 253.2163779527558063 Td
+(Consider implementing a commit-reveal scheme or using) Tj
+T* (a more complex refund mechanism.) Tj
+ET
+0.78 G
+0.5670000000000001 w
+0.78 G
+0. w
+0.78 G
+0.5670000000000001 w
+0.78 G
+0.5670000000000001 w
+BT
+/F1 8 Tf
+9.1999999999999993 TL
+0.588 g
+227.5977952755905562 19.8427559055116944 Td
+(Page 1 of 1 - Powered by QoreChain AI) Tj
+ET
+endstream
+endobj
+1 0 obj
+<</Type /Pages
+/Kids [3 0 R ]
+/Count 1
+>>
+endobj
+5 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+6 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+7 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-Oblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+8 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-BoldOblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+9 0 obj
+<<
+/Type /Font
+/BaseFont /Courier
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+10 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+11 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-Oblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+12 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-BoldOblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+13 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Roman
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+14 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+15 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Italic
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+16 0 obj
+<<
+/Type /Font
+/BaseFont /Times-BoldItalic
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+17 0 obj
+<<
+/Type /Font
+/BaseFont /ZapfDingbats
+/Subtype /Type1
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+18 0 obj
+<<
+/Type /Font
+/BaseFont /Symbol
+/Subtype /Type1
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+2 0 obj
+<<
+/ProcSet [/PDF /Text /ImageB /ImageC /ImageI]
+/Font <<
+/F1 5 0 R
+/F2 6 0 R
+/F3 7 0 R
+/F4 8 0 R
+/F5 9 0 R
+/F6 10 0 R
+/F7 11 0 R
+/F8 12 0 R
+/F9 13 0 R
+/F10 14 0 R
+/F11 15 0 R
+/F12 16 0 R
+/F13 17 0 R
+/F14 18 0 R
+>>
+/XObject <<
+>>
+>>
+endobj
+19 0 obj
+<<
+/Producer (jsPDF 4.0.0)
+/CreationDate (D:20261130021543+01'00')
+>>
+endobj
+20 0 obj
+<<
+/Type /Catalog
+/Pages 1 0 R
+/OpenAction [3 0 R /FitH null]
+/PageLayout /OneColumn
+>>
+endobj
+xref
+0 21
+0000000000 65535 f 
+0000008088 00000 n 
+0000009905 00000 n 
+0000000015 00000 n 
+0000000152 00000 n 
+0000008145 00000 n 
+0000008270 00000 n 
+0000008400 00000 n 
+0000008533 00000 n 
+0000008670 00000 n 
+0000008793 00000 n 
+0000008922 00000 n 
+0000009054 00000 n 
+0000009190 00000 n 
+0000009318 00000 n 
+0000009445 00000 n 
+0000009574 00000 n 
+0000009707 00000 n 
+0000009809 00000 n 
+0000010153 00000 n 
+0000010239 00000 n 
+trailer
+<<
+/Size 21
+/Root 20 0 R
+/Info 19 0 R
+/ID [ <4041702D7CA8D739EF45028ED7B3EEE3> <4041702D7CA8D739EF45028ED7B3EEE3> ]
+>>
+startxref
+10343
+%%EOF
