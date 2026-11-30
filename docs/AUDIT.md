@@ -75,7 +75,7 @@ v3 is v2 plus one offline ML-DSA-87 guardian key that can replace the verifier k
 | Unbounded loop potential in key validation (LOW) | False positive. `_validKey` has no loop: it requires exactly 2592 bytes and compares one hash with the hash of zeros. It runs at most twice per call. | Test "refuses an empty key, the wrong length, or the guardian's own key as the new verifier" |
 | Guardian nonce management (INFO) | Not a problem. The auditor confirms that the nonce stops replays. | Test "uses each guardian signature once: a replay or a skipped nonce is refused"; the mutation check breaks the nonce check and the increment, and both are caught |
 
-v3 has 100% line and branch coverage, and all 13 of its broken versions in `scripts/mutation-check.mjs` are caught (see the README).
+v3 has 100% line and branch coverage, and all 13 of its broken versions in `scripts/mutation-check.mjs` are caught (see [TECHNICAL.md](TECHNICAL.md#validate)).
 
 ## Stage 4 findings and responses (V4)
 
@@ -89,7 +89,7 @@ V4 adds three things to v3: the link secret, the recipient's own ML-DSA-87 signa
 | Unchecked return values from external calls (LOW) | Deliberate, as answered in stage 1. `_call` requires the call to succeed and then either a `true` return or no return data. Tokens that return nothing on success are common, and OpenZeppelin's `SafeERC20` accepts them in the same way. The token is fixed at deployment and is the festival fUSD, which returns `true`. | Tests "accepts tokens that return no data", "refuses tokens that return false" |
 | No MEV protection for refunds (INFO) | Accepted on purpose. The tip exists so that anyone, including a bot, returns expired payments without the sender acting. Front-running a refund changes only which third party gets the tip, at most 0.5% and never more than 0.1 fUSD. The sender's share is the same whoever calls. A sender who refunds their own payment pays no tip. Commit-reveal would add a second transaction to every refund to protect a tip of at most 0.1 fUSD. | Test "refunds after expiry: the sender gets everything, anyone else keeps a capped tip"; the mutation check makes the sender tip itself and the tests catch it |
 
-A formal check with Solidity's SMTChecker and z3 proves, for every input, that a V4 payment can't be both collected and refunded and that the refund tip stays within its bounds ([formal-check.md](formal-check.md)). V4 has 100% line coverage and 63 of 64 branches. The branch left is `_decimal(0)`, which no deadline or chain id can reach. All 19 broken versions of V4 in `scripts/mutation-check.mjs` are caught (see the README).
+A formal check with Solidity's SMTChecker and z3 proves, for every input, that a V4 payment can't be both collected and refunded and that the refund tip stays within its bounds ([formal-check.md](formal-check.md)). V4 has 100% line coverage and 63 of 64 branches. The branch left is `_decimal(0)`, which no deadline or chain id can reach. All 19 broken versions of V4 in `scripts/mutation-check.mjs` are caught (see [TECHNICAL.md](TECHNICAL.md#validate)).
 
 ## Stage 5 findings and responses (V5)
 
