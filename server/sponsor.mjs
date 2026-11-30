@@ -10,11 +10,15 @@ const calls = new Interface([
   "function fundMany((bytes32 salt,uint128 amount,uint64 expiry,bytes32 secretCommit)[])",
 ]);
 import { broadcast, chainRead } from "./native.mjs";
+import { fundManyData } from "../web/escrow5.js";
 import { FEST, now, requireThat } from "./common.mjs";
 
 // One grant pays for key registration, the claim, a first transfer and moving
 // the key onto a recovery code (0.075). GRANT is in uqor (0.4 test QOR).
 export const GRANT = 400000n;
+// V5's claim checks three ML-DSA-87 signatures and may swap in the same
+// transaction (about 0.36 test QOR with the swap), so its grant is 0.65.
+export const GRANT_V5 = 650000n;
 export const ENOUGH = parseEther("0.2");
 export const DAILY = 30;
 // Visitors who try sending get this much test fUSD as well (1 fUSD), from a
@@ -23,7 +27,7 @@ export const SENDER_FUSD = 1000000n;
 export const SENDER_DAILY = 20;
 export const senderId = (visitor) => "sender:" + visitor;
 // A grant plus its own network fee.
-const RESERVE = parseEther("0.45");
+const reserveFor = (grant) => grant * 1000000000000n + parseEther("0.05");
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export const hashOf = (raw) =>
@@ -33,7 +37,7 @@ const sequenceOf = (raw) =>
     AuthInfo.decode(TxRaw.decode(Buffer.from(raw, "base64")).authInfoBytes)
       .signerInfos[0].sequence,
   );
-export const sendMessage = (from, to, fusd = 0n) => ({
+export const sendMessage = (from, to, fusd = 0n, grant = GRANT) => ({
   typeUrl: "/cosmos.bank.v1beta1.MsgSend",
   value: MsgSend.encode(
     MsgSend.fromPartial({
@@ -42,7 +46,7 @@ export const sendMessage = (from, to, fusd = 0n) => ({
       // Coins must be listed in order of denomination.
       amount: [
         ...(fusd ? [{ denom: "erc20:" + FEST, amount: String(fusd) }] : []),
-        { denom: "uqor", amount: String(GRANT) },
+        { denom: "uqor", amount: String(grant) },
       ],
     }),
   ).finish(),
@@ -55,11 +59,13 @@ export function createSponsor({
   store,
   balance,
   escrow,
+  grant = GRANT,
   net = { broadcast, read: chainRead },
   wait = pause,
   clock = now,
 }) {
   const wallet = HDNodeWallet.fromPhrase(mnemonic);
+  const RESERVE = reserveFor(grant);
   const keys = nativeKeys(wallet);
   const account = async () => (await net.read("account", keys.account)).info;
 
@@ -174,6 +180,7 @@ export function createSponsor({
           keys.account,
           qorAddress(destination),
           sender ? SENDER_FUSD : 0n,
+          grant,
         ),
       ).txBytes,
     );
@@ -211,8 +218,11 @@ export function createSponsor({
     const messages = [
       convertFusd(keys.account, wallet.address, FEST, total),
       crossVmMsg(keys.account, FEST, calls.encodeFunctionData("approve", [escrow, total])),
-      // V4 payments carry a link-secret commitment and go in one fundMany call.
-      ...(rows[0].secretCommit
+      // V5 payments add a phone commitment; V4 ones a link-secret commitment.
+      // Either way they go in one fundMany call.
+      ...(rows[0].phoneCommit
+        ? [crossVmMsg(keys.account, escrow, fundManyData(rows))]
+        : rows[0].secretCommit
         ? [crossVmMsg(keys.account, escrow, calls.encodeFunctionData("fundMany", [rows.map((r) => [r.salt, r.amount, r.expiry, r.secretCommit])]))]
         : rows.map((r) => crossVmMsg(keys.account, escrow, calls.encodeFunctionData("fund", [r.salt, r.amount, r.expiry])))),
     ];
