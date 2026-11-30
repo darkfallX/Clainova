@@ -12,6 +12,7 @@ import {
   paymentInput,
 } from "./common.mjs";
 import { senderId } from "./sponsor.mjs";
+import { emailAddress } from "./channels.mjs";
 const LOCAL_CONTRACT = "0x000000000000000000000000000000000000c1a1";
 export const equal = (a, b) =>
   typeof a === "string" &&
@@ -37,6 +38,10 @@ export function invitationText(row, organiser) {
   );
 }
 export function service({ store, authority, live, config, clock = now }) {
+  // WhatsApp, email and Telegram, each present only when its token is set.
+  const channels = config.channels || {};
+  // Telegram chats waiting to share a contact: chat id -> payment id.
+  const telegramChats = new Map();
   const local = !live,
     chain = local ? 31337 : 9800,
     contract = config.contract || LOCAL_CONTRACT,
@@ -211,21 +216,65 @@ export function service({ store, authority, live, config, clock = now }) {
         "Invitation retry limit reached.",
         429,
       );
-      if (!local)
-        await live.send(
-          store.decrypt(row.phone),
-          invitationText(row, config.organiser) +
-            config.origin +
-            "/c/" +
-            linkFor(row.id) +
-            fragment(row.id),
-        );
+      const sent = [];
+      if (!local) {
+        const text = invitationText(row, config.organiser) + config.origin + "/c/" + linkFor(row.id) + fragment(row.id);
+        const phone = store.decrypt(row.phone);
+        // SMS always; WhatsApp to the same number and email to the given address
+        // when they are on. The invitation counts as sent if any one accepts it.
+        const tries = [
+          ["SMS", () => live.send(phone, text)],
+          ...(channels.whatsapp ? [["WhatsApp", () => channels.whatsapp.send(phone, text)]] : []),
+          ...(channels.email && row.email
+            ? [["email", () => channels.email.send(store.decrypt(row.email), "A payment for you on Clainova", text + "\n\nYou will confirm your phone number with a code before collecting.")]]
+            : []),
+        ];
+        const results = await Promise.allSettled(tries.map(([, send]) => send()));
+        results.forEach((r, i) => r.status === "fulfilled" && sent.push(tries[i][0]));
+        if (!sent.length) throw results[0].reason;
+      }
       return store.patch(row.id, {
         delivery: local
           ? "local inbox"
-          : live.accepted || "accepted by SMS provider",
+          : sent.length === 1 && sent[0] === "SMS"
+            ? live.accepted || "accepted by SMS provider"
+            : "accepted by " + sent.join(" and "),
       });
     });
+  }
+  // One code for one payment, whichever channel carries it.
+  function issueCode(row) {
+    active(row);
+    requireThat(
+      !row.nextCode || clock() >= row.nextCode,
+      "Please wait before requesting another code.",
+      429,
+    );
+    requireThat(
+      store.limit("otp:" + row.id, 5, 3600, clock()),
+      "Code request limit reached.",
+      429,
+    );
+    const pin = String(randomInt(0, 1000000)).padStart(6, "0");
+    store.patch(row.id, {
+      pin: store.sign(row.id + ":" + pin),
+      pinUntil: clock() + 300,
+      attempts: 0,
+      nextCode: clock() + 30,
+    });
+    return pin;
+  }
+  const codeText = (pin) => "Clainova collection code: " + pin + ". Valid for five minutes. Do not share it.";
+  // Telegram's start parameter allows 64 characters: the payment id in base64url
+  // and a short MAC, so a guessed parameter finds nothing.
+  const telegramStart = (id) =>
+    Buffer.from(id.slice(2), "hex").toString("base64url") + "_" + store.sign("telegram:" + id).slice(0, 16);
+  function fromTelegramStart(text) {
+    const m = /^([A-Za-z0-9_-]{43})_([0-9a-f]{16})$/.exec(text || "");
+    if (!m) return null;
+    const id = "0x" + Buffer.from(m[1], "base64url").toString("hex");
+    if (id.length !== 66 || !equal(m[2], store.sign("telegram:" + id).slice(0, 16))) return null;
+    return store.get(id) || null;
   }
   function grant(row, token) {
     requireThat(
@@ -243,7 +292,11 @@ export function service({ store, authority, live, config, clock = now }) {
     token: FEST,
     sponsored: !!live?.sponsored,
     demo: !local && !!config.demo,
-    health: async () => ({ ok: true, ...(live?.health ? await live.health() : {}) }),
+    health: async () => ({
+      ok: true,
+      ...(live?.health ? await live.health() : {}),
+      channels: ["sms", ...Object.keys(channels).filter((k) => channels[k])],
+    }),
     list: async (owner) => {
       const rows = await Promise.all(store.list(owner).map(sync));
       const recipients = new Set(
@@ -310,6 +363,8 @@ export function service({ store, authority, live, config, clock = now }) {
         // with QoreSeal (ML-KEM-1024) to their key on QoreChain's registry. The
         // service cannot open it; once the payment closes it is the only full copy.
         sealed: sealedCopy(body.sealed),
+        // An optional address for the invitation link only; codes never go by email.
+        email: !demo && channels.email && emailAddress(body.email) ? store.encrypt(emailAddress(body.email)) : undefined,
         last4: demo ? "" : data.phone.slice(-4),
         id,
         owner,
@@ -496,6 +551,14 @@ export function service({ store, authority, live, config, clock = now }) {
       const time = clock();
       return {
         ...view(row),
+        ...(local || row.demo
+          ? {}
+          : {
+              channels: {
+                whatsapp: !!channels.whatsapp,
+                telegram: channels.telegram ? channels.telegram.link(telegramStart(row.id)) : null,
+              },
+            }),
         verification: {
           requested: Boolean(row.nextCode),
           validFor: row.pin && row.attempts < 5
@@ -505,38 +568,71 @@ export function service({ store, authority, live, config, clock = now }) {
         },
       };
     },
-    async code(link) {
+    async code(link, via = "sms") {
       const row = await sync(fromLink(link));
-      active(row);
-      requireThat(
-        !row.nextCode || clock() >= row.nextCode,
-        "Please wait before requesting another code.",
-        429,
-      );
-      requireThat(
-        store.limit("otp:" + row.id, 5, 3600, clock()),
-        "Code request limit reached.",
-        429,
-      );
-      const pin = String(randomInt(0, 1000000)).padStart(6, "0");
-      store.patch(row.id, {
-        pin: store.sign(row.id + ":" + pin),
-        pinUntil: clock() + 300,
-        attempts: 0,
-        nextCode: clock() + 30,
-      });
-      if (!local && !row.demo)
-        await live.send(
-          store.decrypt(row.phone),
-          "Clainova collection code: " +
-            pin +
-            ". Valid for five minutes. Do not share it.",
-        );
+      requireThat(via !== "whatsapp" || channels.whatsapp, "WhatsApp delivery is off.", 404);
+      const pin = issueCode(row);
+      if (!local && !row.demo) {
+        const phone = store.decrypt(row.phone);
+        if (via === "whatsapp") await channels.whatsapp.send(phone, codeText(pin));
+        else await live.send(phone, codeText(pin));
+      }
       return local
         ? { localCode: pin }
         : row.demo
           ? { pageCode: pin }
           : { sent: true };
+    },
+    // Telegram bot webhook. The recipient opens the bot from the invitation and
+    // shares their contact; Telegram vouches that the number is the account's
+    // own. The code is sent only when it matches the invitation's number.
+    async telegram(update) {
+      const tg = channels.telegram;
+      requireThat(tg, "Page unavailable.", 404);
+      const m = update?.message,
+        chat = m?.chat?.id;
+      if (!chat || m.chat.type !== "private") return { ok: true };
+      if (!store.limit("telegram:" + chat, 20, 3600, clock())) return { ok: true };
+      const start = /^\/start (\S+)$/.exec(m.text || "");
+      if (start) {
+        const row = fromTelegramStart(start[1]);
+        if (!row || row.demo || row.state !== "funded" || !row.phone || row.expiry <= clock()) {
+          await tg.say(chat, "This invitation is not open for collection.");
+          return { ok: true };
+        }
+        telegramChats.set(chat, { id: row.id, until: clock() + 900 });
+        await tg.askContact(
+          chat,
+          "To get your Clainova code here, share the phone number this payment was sent to. Telegram confirms the number belongs to this account.",
+        );
+        return { ok: true };
+      }
+      if (m.contact) {
+        const pending = telegramChats.get(chat);
+        telegramChats.delete(chat);
+        if (!pending || pending.until < clock()) {
+          await tg.say(chat, "Open your invitation again and tap Get it on Telegram.");
+          return { ok: true };
+        }
+        if (!m.from || m.contact.user_id !== m.from.id) {
+          await tg.say(chat, "Share your own number with the button, not a saved contact.");
+          return { ok: true };
+        }
+        const row = store.get(pending.id);
+        const digits = (s) => String(s || "").replace(/\D/g, "");
+        if (!row?.phone || digits(m.contact.phone_number) !== digits(store.decrypt(row.phone))) {
+          await tg.say(chat, "That number does not match this invitation. No code was sent.");
+          return { ok: true };
+        }
+        try {
+          await tg.say(chat, codeText(issueCode(row)));
+        } catch (e) {
+          await tg.say(chat, e.status ? e.message : "Something went wrong. Try again shortly.");
+        }
+        return { ok: true };
+      }
+      await tg.say(chat, "Open your Clainova invitation and tap Get it on Telegram.");
+      return { ok: true };
     },
     async verify(link, code) {
       const row = fromLink(link);
