@@ -1,4 +1,5 @@
 import { lazyWallet } from "./lazy-wallet.js";
+import { pickLanguage, translatePage, languageMenu } from "./i18n.js";
 import {
   el,
   esc,
@@ -1707,7 +1708,14 @@ async function start() {
   if (currentPath === "/try/steal") return steal();
   if (currentPath === "/pilot") return pilot();
   if (currentPath === "/assist") return assist();
-  if (link) return collect();
+  // A recipient’s invitation page speaks their language: English, French,
+  // Swahili, Hausa or Yoruba, from the phone’s settings or the menu.
+  if (link) {
+    const lang = pickLanguage();
+    el(".bar").insertBefore(languageMenu(lang), el("#network"));
+    translatePage(lang);
+    return collect();
+  }
   if (currentPath === "/ledger") return ledger();
   if (currentPath === "/privacy" || currentPath === "/terms") return legal();
   return counter();
