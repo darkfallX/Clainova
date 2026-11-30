@@ -278,6 +278,27 @@ const E = require("ethers");
     assert.equal(await p.dailyLimit(), 5000000n);
   });
 
+  it("refuses every other entry point re-entered by the token during a send", async () => {
+    await (await registry.set(relayer.address, true, 1, owner.publicKey, true)).wait();
+    const deadline = (await now()) + 300;
+    const calls = [
+      ["send", [bob.address, 1, deadline, "0x"]],
+      ["setRecoveryKey", [keyHash(stranger), deadline, "0x", "0x", "0x"]],
+      ["startRecovery", [bob.address, deadline, "0x", "0x"]],
+      ["cancelRecovery", [deadline, "0x"]],
+      ["finishRecovery", []],
+    ];
+    for (const [name, args] of calls) {
+      const probe = await deploy("ReentrantProbeFixture");
+      const f = await deploy("ClainovaPocketFactory", [probe.target]);
+      const p = await make({ by: relayer, on: f });
+      await (await probe.mint(p.target, 1000)).wait();
+      await (await probe.arm(p.target, p.interface.encodeFunctionData(name, args))).wait();
+      await (await send(bob.address, 1000, { on: p })).wait();
+      assert.equal(await probe.lastError(), p.interface.encodeErrorResult("Error", ["Reentrant call"]), name);
+    }
+  });
+
   it("accepts tokens that return no data and refuses tokens that return false", async () => {
     const silent = await deploy("SilentTokenFixture");
     const f = await deploy("ClainovaPocketFactory", [silent.target]);
