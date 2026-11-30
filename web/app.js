@@ -1831,6 +1831,30 @@ async function steal() {
             v.accepted +
             ".</p>"
           : '<p class="helper">The first round runs a minute after the server starts.</p>') +
+        (v.log
+          ? '<div class="log-total"><p><strong>Public log since ' +
+            esc(new Date(v.log.since * 1000).toLocaleDateString("en", { dateStyle: "medium" })) +
+            ": " +
+            v.log.rounds +
+            " rounds, " +
+            v.log.attempts +
+            " attacks, " +
+            v.log.accepted +
+            " accepted" +
+            (v.log.unanswered ? ", " + v.log.unanswered + " without an answer from Diana" : "") +
+            ".</strong> " +
+            (v.log.balanceChanged ? v.log.balanceChanged + " rounds ended with a changed balance. " : "No wallet’s balance has moved. ") +
+            "Every hour GitHub Actions attacks the three wallets again and adds Diana’s answers to a log on GitHub, so this record outlasts the server.</p>" +
+            summary(
+              v.log.recent.map((r) => [
+                new Date(r.at * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
+                short(r.wallet) + ": " + r.refused + " of " + r.attacks + " refused (" + r.runner + ")",
+              ]),
+            ) +
+            '<p class="formnote"><a href="' +
+            esc(v.log.page) +
+            '" target="_blank" rel="noopener">Read every round on GitHub</a></p></div>'
+          : "") +
         '<div class="actions">' +
         action("attackNow", "Run the six attacks now", true) +
         "</div></section>" +
