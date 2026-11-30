@@ -62,7 +62,7 @@ const files = [
       ["pocket: an owner without a proven key accepted", "active && algorithm == 1 && proven, ", "true, "],
       ["pocket: an intent works twice", "nonce++;", ""],
       ["pocket: an expired recovery attestation accepted", 'require(block.timestamp <= deadline, "Signature expired");', ""],
-      ["pocket: the daily limit not checked", "spentToday + amount <= dailyLimit", "true"],
+      ["pocket: the daily limit not checked", "uint256(spentToday) + amount <= dailyLimit", "true"],
       ["pocket: spending never resets", "spentToday = 0;", ""],
       ["pocket: a raise needs no recovery attestation", "if (limit > dailyLimit) require(", "if (false) require("],
       ["pocket: the recovery key changes without its attestation", "require(attested, ", "require(true, "],
