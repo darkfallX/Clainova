@@ -13,8 +13,9 @@ import { createBait } from "./bait.mjs";
 import { createProbes } from "./probe.mjs";
 import { createWatch, DEPLOYED_AT } from "./watch.mjs";
 import { createAssistants } from "./assistants.mjs";
-import { Contract } from "ethers";
-import { evmAddress } from "../web/native.js";
+import { Contract, ZeroAddress, keccak256 } from "ethers";
+import { evmAddress, qorAddress } from "../web/native.js";
+import { ASSETS } from "../web/escrow5.js";
 import { service, equal } from "./service.mjs";
 import { secret, now, requireThat } from "./common.mjs";
 
@@ -88,6 +89,12 @@ async function separateVerifier() {
   return null;
 }
 const signer = (await separateVerifier()) || authority(key("VERIFIER_SEED"));
+// A second verifier key, held by this Node process, for an escrow that needs
+// two signatures (V5 on Diana: one from the Rust process, one from here).
+if (env.VERIFIER_SEED_2) {
+  signer.cosigner = authority(key("VERIFIER_SEED_2"));
+  delete env.VERIFIER_SEED_2;
+}
 console.log("Verifier key: " + (signer.where || "in-process") + ".");
 const live = local ? null : await liveAdapters(env, signer, store, smsChannel(env, folder));
 // Optional delivery channels; each needs its own token in the environment.
@@ -439,6 +446,8 @@ async function handle(req, res) {
       demo: app.demo,
       demoSend: app.demo && app.sponsored,
       email: !!channels.email,
+      // A Pocket's recovery key: the Clainova verifier, after a fresh phone check.
+      recoveryKeyHash: local ? undefined : keccak256(signer.publicKey),
       demoPool: app.pool(),
     };
   else if (route === "POST /api/try") {
@@ -515,6 +524,10 @@ async function handle(req, res) {
     data = await nativeRequest(parts[2], parts[3], b, req.method, {
       escrow: app.contract,
       token: app.token,
+      // V5 also takes fBTC, fETH and native QOR sent to the escrow's account.
+      ...(app.version >= 5
+        ? { assets: Object.keys(ASSETS).filter((a) => a !== ZeroAddress && a !== app.token), escrowAccount: qorAddress(app.contract) }
+        : {}),
     });
   } else if (parts[1] === "payments") {
     requireThat(owner, "Sign in as organiser.", 401);
