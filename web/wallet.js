@@ -3,6 +3,7 @@ import {
   Contract,
   Interface,
   decodeBase64,
+  encodeBase64,
   JsonRpcProvider,
   VoidSigner,
   getAddress,
@@ -35,7 +36,15 @@ import {
   nativeKeys,
   recipientClaimBytes,
   recipientClaimText,
+  recoveryKey,
+  rotateToRecovery,
+  useRecoveryKey,
 } from "./native.js";
+import {
+  generatePqcRecoveryCode,
+  isValidRecoveryCode,
+  normalizeRecoveryCode,
+} from "../node_modules/@qorechain/wallet-adapter/src/recovery.js";
 const erc20 = [
   "function approve(address,uint256) returns(bool)",
   "function balanceOf(address) view returns(uint256)",
@@ -108,8 +117,75 @@ export function walletTools(cfg, api, progress, slot = "") {
     }
     external = false;
     if (provider) wallet = wallet.connect(provider);
+    await loadRecovery();
     return wallet.address;
   }
+  // Recovery code (QRC1). Once the account's ML-DSA-87 key has been moved onto
+  // it, this device keeps the code encrypted with a key only this wallet's
+  // private key gives, so the wallet keeps signing after an unlock. The backup
+  // file never holds it: a backup alone can no longer sign for the account.
+  const recoveryStorage = () => storage + ".recovery." + wallet.address;
+  async function codeKey() {
+    const material = new Uint8Array([
+      ...new TextEncoder().encode("clainova-recovery-code-v1|"),
+      ...getBytes(wallet.privateKey),
+    ]);
+    const digest = await crypto.subtle.digest("SHA-256", material);
+    return crypto.subtle.importKey("raw", digest, "AES-GCM", false, ["encrypt", "decrypt"]);
+  }
+  async function saveCode(code) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await codeKey(), new TextEncoder().encode(code));
+    localStorage.setItem(recoveryStorage(), JSON.stringify({ iv: encodeBase64(iv), data: encodeBase64(new Uint8Array(data)) }));
+  }
+  async function loadRecovery() {
+    useRecoveryKey(wallet.address, null);
+    const saved = localStorage.getItem(recoveryStorage());
+    if (!saved || local) return;
+    try {
+      const { iv, data } = JSON.parse(saved);
+      const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: decodeBase64(iv) }, await codeKey(), decodeBase64(data));
+      useRecoveryKey(wallet.address, await recoveryKey(new TextDecoder().decode(plain), qorAddress(wallet.address)));
+    } catch {
+      localStorage.removeItem(recoveryStorage());
+    }
+  }
+  // The key QoreChain holds for this account, as base64, or null if none yet.
+  async function chainKey() {
+    const key = await api("/api/native/key/" + qorAddress(wallet.address));
+    return key.found ? key.account.public_key : null;
+  }
+  const recovery = {
+    // "unavailable" (practice mode, QoreX), "open" (no code yet), "protected"
+    // (this device signs with the code's key) or "needed" (QoreChain holds a key
+    // this device doesn't have: a backup restored after a code was added).
+    async status() {
+      if (local || external || !wallet?.mnemonic) return "unavailable";
+      const onChain = await chainKey();
+      const mine = encodeBase64(nativeKeys(wallet).pqKey.publicKey);
+      if (onChain && onChain !== mine) return "needed";
+      return localStorage.getItem(recoveryStorage()) ? "protected" : "open";
+    },
+    generate: () => generatePqcRecoveryCode(),
+    // Moves the account's key onto the code, then keeps the code on this device.
+    async protect(code) {
+      const clean = normalizeRecoveryCode(code);
+      const { hash } = await rotateToRecovery(wallet, api, progress, clean);
+      await saveCode(clean);
+      return { hash };
+    },
+    // After restoring a backup: accepts the code only if it gives the key
+    // QoreChain holds for this account.
+    async restore(code) {
+      if (!isValidRecoveryCode(code)) throw Error("That isn't a complete recovery code. Check each group of four.");
+      const clean = normalizeRecoveryCode(code);
+      const key = await recoveryKey(clean, qorAddress(wallet.address));
+      if ((await chainKey()) !== encodeBase64(key.publicKey))
+        throw Error("That recovery code is for another wallet. This wallet's key on QoreChain doesn't match it.");
+      useRecoveryKey(wallet.address, key);
+      await saveCode(clean);
+    },
+  };
   function backup() {
     const url = URL.createObjectURL(
       new Blob([localStorage.getItem(storage)], { type: "application/json" }),
@@ -298,6 +374,10 @@ const EVM_GAS = { claim: 600000n, claimV4: 1300000n, fund: 150000n, transfer: 80
       progress("Funding escrow…");
       return viaQorex(cfg.contract, fundData(row), "fund");
     },
+    recoveryStatus: () => recovery.status(),
+    makeRecoveryCode: () => recovery.generate(),
+    protectWithCode: (code) => recovery.protect(code),
+    restoreWithCode: (code) => recovery.restore(code),
     async prepare() {
       if (local || external) return;
       return prepareKey(wallet, api, progress);
