@@ -257,7 +257,8 @@ try {
     const text = fs.readFileSync(await csv.path(), "utf8");
     assert.ok(text.startsWith('"Reference","Note","Recipient","Amount (test fUSD)","State"'));
     assert.ok(text.includes('"Collected"') && text.includes('"Workshop speaker fee"'));
-    assert.ok(!/\+?234\d{6,}/.test(text), "no phone numbers in the export");
+    // A whole number (+234 and ten digits), not digits that happen to sit inside a hash.
+    assert.ok(!/(?<![0-9A-Za-z])\+?234\d{10}(?![0-9A-Za-z])/.test(text), "no phone numbers in the export");
     const codeLink = await issue("Verification expiry");
     await page.goto(origin + codeLink);
     await page.getByRole("button", { name: "Get verification code" }).click();
