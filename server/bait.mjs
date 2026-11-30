@@ -99,6 +99,18 @@ export function summariseLog(text) {
     accepted: count(false),
     unanswered: count(null),
     balanceChanged: lines.filter((l) => l.unchanged === false).length,
+    // The same key on Ethereum Sepolia, signing alone (server/samekey.mjs).
+    sameKey: (() => {
+      const eth = lines.filter((l) => l.ethereum && !l.ethereum.skipped);
+      if (!eth.length) return null;
+      const last = eth.at(-1);
+      const diana = last.results.filter((r) => r.refused === true).length;
+      return {
+        rounds: eth.length,
+        accepted: eth.filter((l) => l.ethereum.accepted).length,
+        last: { at: last.at, wallet: last.wallet, hash: last.ethereum.hash || null, block: last.ethereum.block || null, accepted: !!last.ethereum.accepted, dianaRefused: diana, dianaAttacks: last.results.length },
+      };
+    })(),
     recent: lines
       .slice(-6)
       .reverse()
@@ -118,7 +130,8 @@ export function createBait({
   rpcUrl = TEST_RPC_URL,
   net = { broadcast, read: chainRead },
   clock = () => Math.floor(Date.now() / 1000),
-  fetchLog = () => fetch(ATTACK_LOG, { signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.text() : "")),
+  logUrl = ATTACK_LOG,
+  fetchLog = () => fetch(logUrl, { signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.text() : "")),
 } = {}) {
   if (!fs.existsSync(file)) return null;
   const { wallets } = JSON.parse(fs.readFileSync(file, "utf8"));
