@@ -629,7 +629,8 @@ export function service({ store, authority, live, config, clock = now }) {
       const deadline = Math.min(clock() + 300, row.expiry);
       const payload = message(chain, contract, row.id, destination, deadline, version);
       store.patch(row.id, { bound: destination });
-      return { payload, signature: authority.sign(payload), deadline, version };
+      const signature = await authority.attest({ id: row.id, destination, deadline, payload });
+      return { payload, signature, deadline, version };
     },
     async settle(link, body) {
       const row = await sync(fromLink(link));
