@@ -1779,10 +1779,19 @@ dialog[open]::backdrop {
 
 /* Recovery code: easy to copy onto paper, never cut mid-group. */
 .recovery-code {
+  margin: 14px 0 18px;
+  padding: 12px 14px;
+  border: 1px dashed var(--field);
+  border-radius: var(--radius);
+  background: var(--paper);
   font-size: 1.05rem;
   letter-spacing: 0.06em;
   line-height: 1.7;
   word-break: normal;
   overflow-wrap: anywhere;
   user-select: all;
+}
+#protectForm,
+#codeForm {
+  margin-top: 14px;
 }
