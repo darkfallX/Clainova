@@ -2,6 +2,9 @@
 // Clainova's server, whether a reveal holds (see web/payout-proof.js).
 import { Contract, JsonRpcProvider, getBytes, hexlify } from "ethers";
 import { checkReveal, readBundle } from "./payout-proof.js";
+// The page loads this one module lazily; it brings everything payout proof needs.
+export { phoneCommit } from "./escrow5.js";
+export { revealStatement, revealBundle, statementBytes, revealLink, revealFromHash, parseStatement } from "./payout-proof.js";
 
 const RPC = "https://evm-testnet.qore.host";
 const PAYMENTS =
