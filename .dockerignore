@@ -11,3 +11,4 @@ test-results
 docs
 submission
 !submission/pilot.json
+rust/target
