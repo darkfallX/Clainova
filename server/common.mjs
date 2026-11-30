@@ -8,13 +8,19 @@ export const hash = (value) => createHash("sha256").update(value).digest("hex");
 export const coder = AbiCoder.defaultAbiCoder();
 export const claimId = (sender, salt) =>
   keccak256(coder.encode(["address", "bytes32"], [sender, salt]));
-// What the verifier signs. V3 and earlier use the v1 domain; V4 its own, so an
-// attestation for one contract version never works on another.
-export const message = (chain, contract, claim, destination, expiry, version = 3) =>
-  coder.encode(
-    ["bytes32", "uint256", "address", "bytes32", "address", "uint64"],
-    [id(version >= 4 ? "Clainova/collect/v4" : "Clainova/collect/v1"), chain, contract, claim, destination, expiry],
-  );
+// What the verifier signs. V3 and earlier use the v1 domain; V4 and V5 their
+// own, so an attestation for one contract version never works on another. V5
+// adds the payment's salted phone commitment: the number the verifier checked.
+export const message = (chain, contract, claim, destination, expiry, version = 3, phoneCommit) =>
+  version >= 5
+    ? coder.encode(
+        ["bytes32", "uint256", "address", "bytes32", "address", "uint64", "bytes32"],
+        [id("Clainova/collect/v5"), chain, contract, claim, destination, expiry, phoneCommit],
+      )
+    : coder.encode(
+        ["bytes32", "uint256", "address", "bytes32", "address", "uint64"],
+        [id(version >= 4 ? "Clainova/collect/v4" : "Clainova/collect/v1"), chain, contract, claim, destination, expiry],
+      );
 export function requireThat(condition, reason, status = 400) {
   if (!condition) throw Object.assign(new Error(reason), { status });
 }
