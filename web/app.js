@@ -18,7 +18,9 @@ import {
   short,
   statusClass,
   checkIcon,
+  symbol,
 } from "./view.js";
+import { vestedNow } from "./vesting.js";
 import { seal, stamp, countUp, tick, tilt, stagger } from "./motion.js";
 // Below this balance (0.2 test QOR) a recipient is sent a gas top-up.
 const ENOUGH_GAS = 200000000000000000n;
@@ -363,12 +365,21 @@ async function counter() {
         <button type="button" class="edit-recipient" id="editRecipient">Edit number</button></div>
       <form id="payment">
         <div class="field"><label for="amount">Amount</label><div class="group">
-          <input required id="amount" inputmode="decimal" maxlength="12" placeholder="0.00"><span class="unit">test fUSD</span>
+          <input required id="amount" inputmode="decimal" maxlength="12" placeholder="0.00"><span class="unit" id="amountUnit">test fUSD</span>
         </div></div>
         <details class="payment-options"><summary>Payment details <span id="periodSummary">7 days to collect</span></summary>
           <div class="field"><label for="period">Collection period</label><select id="period"><option value="604800">7 days</option><option value="86400">24 hours</option>
             ${local ? '<option value="60">1 minute · rehearsal</option>' : ""}
           </select></div>
+          ${(cfg.version || 3) >= 5 && !demoSend ? `<div class="field"><label for="asset">Asset</label><select id="asset">
+            <option value="0x97143B771D34ddb9130b807b135Ae675A5a963CA">test fUSD</option>
+            <option value="0x4604e7E45b2ecdbfbDc157103f5B2b62cb16451A">test fBTC</option>
+            <option value="0x02292293c13880a26242690eb70a0e42B8E91c28">test fETH</option>
+            <option value="0x0000000000000000000000000000000000000000">test QOR (native)</option>
+          </select></div>
+          <div class="field"><label for="vest">Payout</label><select id="vest">
+            <option value="0">All at once</option><option value="604800">Streamed over 7 days</option><option value="2592000">Streamed over 30 days</option><option value="7776000">Streamed over 90 days</option>
+          </select><span class="helper">A stream pays out as it is earned, from the moment you fund it. Once collected, the rest keeps arriving.</span></div>` : ""}
           <div class="field"><label for="note">Payment note <span class="optional">(optional)</span></label><input id="note" maxlength="80" placeholder="Workshop speaker fee"></div>
           ${cfg.email && !demoSend ? '<div class="field"><label for="email">Also email the link to <span class="optional">(optional)</span></label><input id="email" type="email" maxlength="120" autocomplete="off" placeholder="name@example.com"><span class="helper">The code still goes to the phone. Email carries the link only.</span></div>' : ""}
         </details>
@@ -597,6 +608,7 @@ async function counter() {
     if (e.target === amount && el("#slipAmount").textContent !== shown)
       tick(el("#slipAmount"));
     el("#slipAmount").textContent = shown;
+    if (el("#asset")) el("#amountUnit").textContent = el("#asset").selectedOptions[0].text.replace(" (native)", "");
     const duration = period.selectedOptions[0].text.split(" · ")[0];
     el("#periodSummary").textContent = duration + " to collect";
     el("#slipExpiry").textContent = "Within " + duration;
@@ -608,6 +620,7 @@ async function counter() {
       note: el("#note").value,
       seconds: Number(period.value),
       ...(el("#email")?.value.trim() ? { email: el("#email").value.trim() } : {}),
+      ...(el("#asset") ? { asset: el("#asset").value, vestSeconds: Number(el("#vest").value) } : {}),
     };
     if (
       !/^\d{1,5}(\.\d{1,6})?$/.test(b.amount) ||
@@ -621,7 +634,8 @@ async function counter() {
         "Review payment",
         summary([
           ["To", demoSend ? "Sample number" : b.phone],
-          ["Amount", b.amount + " test fUSD"],
+          ["Amount", b.amount + " test " + symbol(b)],
+          ...(b.vestSeconds ? [["Payout", "Streamed over " + b.vestSeconds / 86400 + " days"]] : []),
           ["Collection period", el("#period").selectedOptions[0].text],
           ...(b.note ? [["Note", b.note]] : []),
         ]) +
@@ -972,7 +986,7 @@ async function ledger() {
         esc(r.id.slice(2, 10)) +
         "</p></div><strong>" +
         money(r.amount) +
-        ' test fUSD</strong><span class="status ' +
+        " test " + symbol(r) + '</strong><span class="status ' +
         statusClass(state(r)) +
         '">' +
         state(r) +
@@ -1278,8 +1292,9 @@ async function collect() {
         layout(
           "<h2>Collection receipt</h2>" +
             summary([
-              ["Received", money(r.amount) + " test fUSD"],
+              ["Received", r.vestSeconds ? money(r.paid || 0) + " of " + money(r.amount) + " test " + symbol(r) + " so far" : money(r.amount) + " test " + symbol(r)],
               ["Wallet", short(r.destination)],
+              ...(r.payTo && r.payTo !== r.destination ? [["Paid into", short(r.payTo)]] : []),
               [
                 "Since invitation opened",
                 r.opened && r.ended
@@ -1288,8 +1303,18 @@ async function collect() {
               ],
             ]) +
             walletBox() +
+            (r.vestSeconds && (r.paid || 0) < r.amount
+              ? '<div class="step"><h3>Your stream</h3><p class="helper">' +
+                money(vestedNow(r, Date.now() / 1000) - (r.paid || 0)) +
+                " test " + symbol(r) + " has vested since the last payout. Anyone can trigger a payout; it only ever goes to " +
+                short(r.payTo || r.destination) +
+                '.</p><div class="actions">' +
+                action("withdraw", "Withdraw what has vested") +
+                (r.payTo && r.payTo !== r.destination ? action("redirect", "Send future payouts to this wallet") : "") +
+                "</div></div>"
+              : "") +
             onChain(r) +
-            '<div id="follow"></div><div id="notes"></div><div id="pq"></div>',
+            '<div id="pocketCard"></div><div id="follow"></div><div id="notes"></div><div id="pq"></div>',
           receipt(r),
         ),
       "collected",
@@ -1299,6 +1324,46 @@ async function collect() {
       stamp(el(".press"));
     }
     bindWallet(collect);
+    // Collected into the recipient's Pocket: what it holds, today's room, and a send.
+    if (!local && r.payTo && r.payTo !== r.destination && wallet.current?.address === r.destination)
+      wallet
+        .pocket()
+        .then((p) => {
+          if (!p.exists || p.address !== r.payTo) return;
+          el("#pocketCard").innerHTML =
+            '<div class="step"><h3>Your Pocket</h3>' +
+            summary([
+              ["Holds", money(Number(p.balance)) + " test fUSD"],
+              ["Daily limit", money(Number(p.limit)) + " test fUSD"],
+              ["Left today", money(Number(p.left)) + " test fUSD"],
+              ["Address", short(p.address)],
+            ]) +
+            '<form class="formstack" id="pocketOut"><div class="field"><label for="pTo">Send to</label><input required id="pTo" placeholder="0x…"></div><div class="field"><label for="pAmount">Amount in test fUSD</label><input id="pAmount" required inputmode="decimal" value="1"></div><button class="primary">Send from Pocket</button></form></div>';
+          on("#pocketOut", "submit", async () => {
+            const to = el("#pTo").value.trim(),
+              value = el("#pAmount").value.trim();
+            if (!/^0x[0-9a-fA-F]{40}$/.test(to)) throw Error("Enter a full 0x address.");
+            if (!/^\d{1,5}(\.\d{1,6})?$/.test(value) || Number(value) <= 0) throw Error("Enter an amount above zero.");
+            const units = BigInt(Math.round(Number(value) * 1e6));
+            if (units > p.left) throw Error("That is over what is left of today’s limit (" + money(Number(p.left)) + " test fUSD).");
+            const tx = await wallet.pocketSend(to, units);
+            status("Sent from your Pocket. Transaction " + tx.hash.slice(0, 10) + "…", 9000);
+            await collect();
+          });
+        })
+        .catch(() => {});
+    click("#redirect", async () => {
+      if (!wallet.current || wallet.current.address !== r.destination) throw Error("Unlock the wallet that collected this payment first.");
+      await wallet.redirect(r, r.destination);
+      status("Future payouts now go to this wallet.", 8000);
+      await collect();
+    });
+    click("#withdraw", async () => {
+      if (!wallet.current) throw Error("Unlock your wallet above first.");
+      await wallet.withdraw(r);
+      status("Paid out what has vested to " + short(r.payTo || r.destination) + ".", 8000);
+      await collect();
+    });
     postQuantum(r);
     if (!local && r.destination)
       remember({ address: r.destination, receipt: { amount: String(r.amount), tx: r.evidence?.collection?.native || null, at: r.ended || null } });
@@ -1308,7 +1373,7 @@ async function collect() {
       (envelope) => invite("note", { envelope }),
       () => invite(),
     ).catch((err) => console.warn("Sealed notes unavailable:", err?.message));
-    if (wallet.current?.address === r.destination) {
+    if (wallet.current?.address === r.destination && symbol(r) === "fUSD" && (!r.payTo || r.payTo === r.destination)) {
       const balance = await wallet.balance();
       if (!local) remember({ address: r.destination, balance: String(balance), balanceAt: Date.now() });
       el("#follow").innerHTML =
@@ -1431,7 +1496,7 @@ async function collect() {
               : 'Registration costs 0.05 test QOR and collecting about 0.14.</p><div class="actions"><a href="https://dashboard.qorechain.io/faucet" target="_blank" rel="noreferrer">Get test QOR from the faucet</a></div>')
           : "") +
         '<div class="actions">' +
-        action("claim", "Collect " + money(r.amount) + " test fUSD", true) +
+        action("claim", "Collect " + money(r.vestSeconds ? vestedNow(r, Date.now() / 1000) : r.amount) + " test " + symbol(r) + (r.vestSeconds ? " now" : ""), true) +
         "</div>";
     contents +=
       '<div class="actions"><button type="button" id="again" class="secondary quiet">Verify number again</button></div></div>';
@@ -1485,7 +1550,7 @@ async function collect() {
     modal(
       "Approve collection",
       summary([
-        ["Receive", money(r.amount) + " test fUSD"],
+        ["Receive", money(r.vestSeconds ? vestedNow(r, Date.now() / 1000) : r.amount) + " test " + symbol(r) + (r.vestSeconds ? " now, the rest as it vests over " + r.vestSeconds / 86400 + " days" : "")],
         ["Wallet", short(wallet.current.address)],
         ["Network", cfg.mode],
         [
@@ -1494,7 +1559,17 @@ async function collect() {
             ? "No network fees"
             : "About 0.15 test QOR" + (cfg.sponsored ? ", sent to you first" : ""),
         ],
-      ]) + action("approve", "Approve and collect", true),
+      ]) +
+        ((cfg.version || 3) >= 5
+          ? (["0x0000000000000000000000000000000000000000", "0x02292293c13880a26242690eb70a0e42b8e91c28"].includes(String(r.asset).toLowerCase())
+              ? '<label class="check-row"><input type="checkbox" id="stable"> Receive it as test fUSD, swapped in QoreChain’s own pool in the same transaction (at most 3% below the quote)</label>'
+              : "") +
+            (symbol(r) === "fUSD"
+              ? '<label class="check-row"><input type="checkbox" id="pocket"> Keep it in my Pocket, with at most <input id="pocketLimit" class="inline-amount" inputmode="decimal" value="5" aria-label="Daily limit in test fUSD"> test fUSD a day</label><p class="helper">A Pocket is a small contract only your post-quantum key can spend from, within its daily limit. A stolen phone or password can then lose at most that much a day.</p>'
+              : "") +
+            '<details class="payment-options"><summary>Collect into another address</summary><div class="field"><label for="payTo">Payout address <span class="optional">(optional)</span></label><input id="payTo" autocomplete="off" placeholder="0x… such as your ClainovaPocket"><span class="helper">Your own post-quantum signature names this address, so nobody can change it. Leave it empty to collect into this wallet.</span></div></details>'
+          : "") +
+        action("approve", "Approve and collect", true),
     );
     click("#approve", async () => {
       if (!local)
@@ -1522,6 +1597,18 @@ async function collect() {
         if ((cfg.version || 3) >= 4) {
           a.secret = linkSecret();
           if (!a.secret) throw Error("This link is missing its end. Open the full link from your text message.");
+        }
+        a.receive = r.vestSeconds ? vestedNow(r, Date.now() / 1000) : r.amount;
+        a.stable = !!el("#stable")?.checked;
+        if (el("#pocket")?.checked) {
+          const limit = el("#pocketLimit").value.trim();
+          if (!/^\d{1,5}(\.\d{1,6})?$/.test(limit) || Number(limit) <= 0) throw Error("Enter a daily limit above zero.");
+          a.pocketLimit = BigInt(Math.round(Number(limit) * 1e6));
+        }
+        const payTo = el("#payTo")?.value.trim();
+        if (payTo) {
+          if (!/^0x[0-9a-fA-F]{40}$/.test(payTo)) throw Error("Enter a full 0x address, or leave the payout address empty.");
+          a.payTo = payTo;
         }
         const tx = await wallet.claim(r, a);
         await invite("settle", {});
