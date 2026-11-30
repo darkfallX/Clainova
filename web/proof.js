@@ -1,5 +1,6 @@
 import { Contract, Interface, JsonRpcProvider, Wallet, decodeBase64, getBytes, hexlify, keccak256 } from "ethers";
 import { qorAddress } from "./native.js";
+import { wasmVerify } from "./wasm-verify.js";
 // Asks Diana's post-quantum precompiles about one collected payment, from the
 // visitor's own browser. Every call is read-only.
 const RPC = "https://evm-testnet.qore.host";
@@ -80,7 +81,15 @@ export async function askDiana(cfg, api, hash) {
         verify.pqcVerify(owner[2], hexlify(bent), sentence),
       ]);
       const secretOk = keccak256(decoded[2]) === payment[5];
+      // A second, independent FIPS 204 implementation (Rust, compiled to
+      // WebAssembly) checks both signatures again, here in the browser.
+      const [ownHere, releaseHere] = await Promise.all([
+        wasmVerify(getBytes(owner[2]), getBytes(sentence), getBytes(mine4)),
+        wasmVerify(getBytes(key), getBytes(mine), getBytes(signature)),
+      ]).catch(() => [null, null]);
+      const here = ownHere === null ? "Unavailable in this browser" : ownHere && releaseHere ? "Both signatures valid" : "Refused";
       extra = [
+        ["Checked again in your browser (Rust, WebAssembly)", here, ownHere !== false && releaseHere !== false],
         ["The recipient’s own signature", answer(own), own],
         ["The same, one bit changed", answer(ownBent), !ownBent],
         ["The link secret", secretOk ? "Matches the commitment" : "Does not match", secretOk],
