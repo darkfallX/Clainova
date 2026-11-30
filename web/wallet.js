@@ -34,6 +34,8 @@ import {
   callEvm,
   prepareKey,
   swapForFees,
+  feeSwapMessages,
+  crossVmGas,
   nativeKeys,
   recipientClaimBytes,
   recipientClaimText,
@@ -306,9 +308,9 @@ const EVM_GAS = { claim: 600000n, claimV4: 1300000n, fund: 150000n, transfer: 80
     v4
       ? escrowV4.encodeFunctionData("claim", [row.id, a.deadline, a.secret, [a.signature], await recipientSignature(row, a.deadline)])
       : escrowCalls.encodeFunctionData("claim", [row.id, a.deadline, a.signature]);
-  async function call(calls, kind, conversion, withKem = false) {
+  async function call(calls, kind, conversion, withKem = false, after = [], extraGas = 0n) {
     const before = withKem ? await kemRegistration() : [];
-    return callEvm(wallet, api, progress, calls, kind, conversion, before);
+    return callEvm(wallet, api, progress, calls, kind, conversion, before, after, extraGas);
   }
   const scope = (targets, conversion) =>
     openWindow(wallet, targets, api, progress, conversion);
@@ -429,18 +431,22 @@ const EVM_GAS = { claim: 600000n, claimV4: 1300000n, fund: 150000n, transfer: 80
     },
     async claim(row, a) {
       if (!local && !external) {
-        progress("Collecting in one post-quantum transaction…");
-        return call(
-          [
-            {
-              to: cfg.contract,
-              data: await claimData(row, a),
-            },
-          ],
-          v4 ? "claimV4" : "claim",
-          undefined,
-          true,
-        );
+        const calls = [{ to: cfg.contract, data: await claimData(row, a) }];
+        const kind = v4 ? "claimV4" : "claim";
+        // From 0.02 fUSD, the same transaction keeps 0.01 fUSD as QOR from
+        // QoreChain's own pool, so the new wallet pays its own fees from its
+        // first transaction. If the pool or the swap refuses, collect without it.
+        const swap = BigInt(row.amount) >= 20000n ? await feeSwapMessages(qorAddress(wallet.address), api, cfg.token) : [];
+        if (swap.length) {
+          progress("Collecting, and keeping 0.01 fUSD as QOR for fees, in one post-quantum transaction…");
+          try {
+            return { ...(await call(calls, kind, undefined, true, swap, crossVmGas.swap)), feeSwap: true };
+          } catch (err) {
+            if (/already|collected|Payment closed|pending/i.test(err.message)) throw err;
+            progress("Collecting without the fee swap…");
+          }
+        } else progress("Collecting in one post-quantum transaction…");
+        return call(calls, kind, undefined, true);
       }
       return viaQorex(
         cfg.contract,
