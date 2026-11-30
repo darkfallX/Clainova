@@ -91,9 +91,19 @@ async function separateVerifier() {
   return null;
 }
 const signer = (await separateVerifier()) || authority(key("VERIFIER_SEED"));
-// A second verifier key, held by this Node process, for an escrow that needs
-// two signatures (V5 on Diana: one from the Rust process, one from here).
-if (env.VERIFIER_SEED_2) {
+// The second verifier key, for an escrow that needs two signatures (V5 on
+// Diana). Best on its own host (cosigner/server.mjs, COSIGNER_URL): it checks
+// every request on Diana before signing. Otherwise this Node process holds it.
+if (env.COSIGNER_URL) {
+  // A free host sleeps when idle and takes up to a minute to wake: wait for it.
+  const url = env.COSIGNER_URL.replace(/\/$/, "");
+  for (let i = 1; !signer.cosigner; i++)
+    signer.cosigner = await remoteAuthority(url, env.COSIGNER_TOKEN, env.ESCROW_ADDRESS, 9800, "separate host (" + new URL(url).host + ")", 75000).catch((err) => {
+      if (i >= 3) throw err;
+      return null;
+    });
+  delete env.VERIFIER_SEED_2;
+} else if (env.VERIFIER_SEED_2) {
   signer.cosigner = authority(key("VERIFIER_SEED_2"));
   delete env.VERIFIER_SEED_2;
 }
@@ -457,6 +467,8 @@ async function handle(req, res) {
       recoveryKeyHash: local ? undefined : keccak256(signer.publicKey),
       demoPool: app.pool(),
       payoutProof: !!payout,
+      secondVerifier: signer.cosigner?.where,
+      cosignerLog: env.COSIGNER_URL ? env.COSIGNER_URL.replace(/\/$/, "") + "/log" : undefined,
       signedIn: siwq?.who(cookies.siwq) || null,
     };
   else if (route === "POST /api/try") {
@@ -477,7 +489,7 @@ async function handle(req, res) {
     // The outside test's record, rebuilt from Diana by scripts/pilot-report.mjs.
     requireThat(fs.existsSync("submission/pilot.json"), "No record yet.", 404);
     data = JSON.parse(fs.readFileSync("submission/pilot.json", "utf8"));
-  } else if (route === "GET /api/health") data = { ...(await app.health()), upSince, verifier: signer.where };
+  } else if (route === "GET /api/health") data = { ...(await app.health()), upSince, verifier: signer.where, ...(signer.cosigner ? { secondVerifier: signer.cosigner.where || "in-process" } : {}) };
   else if (route === "POST /api/assistants") {
     requireThat(owner, "Sign in as organiser.", 401);
     requireThat(assistants, "Assistants need the Diana sponsor.", 409);
