@@ -294,7 +294,7 @@ async function postQuantum(row) {
     '<div class="step"><h3>Asked QoreChain just now</h3><p class="helper" id="pqNote">Your browser is checking this payment on Diana…</p></div>';
   try {
     const { askDiana } = await import("./proof.js");
-    const { rows, block } = await askDiana(cfg, api, hash);
+    const { rows, block } = await askDiana(cfg, api, hash, { funding: row.evidence?.funding?.native || row.evidence?.funding?.hash });
     box.innerHTML =
       '<div class="step"><h3>Asked QoreChain just now</h3>' +
       '<dl class="summary pq">' +
@@ -312,7 +312,7 @@ async function postQuantum(row) {
         .join("") +
       '</dl><p class="helper">Read by your browser from Diana at block ' +
       Number(block).toLocaleString("en") +
-      ", using the ML-DSA-87 precompiles pqcVerify (0x0a01) and pqcKeyStatus (0x0a02).</p>" +
+      ", using the ML-DSA-87 precompiles pqcVerify (0x0a01) and pqcKeyStatus (0x0a02), and QoreSign’s inspectTransaction, which grades a transaction as QoreChain’s explorer does.</p>" +
       '<div class="actions">' +
       action("pqAgain", "Ask again") +
       "</div></div>";
