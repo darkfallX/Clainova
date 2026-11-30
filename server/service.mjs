@@ -458,6 +458,12 @@ export function service({ store, authority, live, config, clock = now }) {
       const row = await sync(mine(owner, id));
       return view(await notify(row), true);
     },
+    // After an assistant funded a payment: read its state from Diana, then text it.
+    async deliverFunded(id) {
+      const row = await sync(mine("organiser", id));
+      requireThat(row.state === "funded", "Diana does not show this payment as funded yet.", 409);
+      return view(await notify(row), true);
+    },
     async refund(owner, id) {
       const row = await sync(mine(owner, id));
       if (!local) return view(row, true);
