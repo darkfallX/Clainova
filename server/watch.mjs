@@ -45,7 +45,7 @@ export function fundedIn(tx, escrowAddress, iface) {
   });
 }
 
-async function searchNative(escrowAddress, fetchJson) {
+export async function searchNative(escrowAddress, fetchJson = defaultFetch) {
   const query = "crossvm_request.target_contract='" + getAddress(escrowAddress) + "'";
   const all = [];
   for (let page = 1; page <= 40; page++) {
@@ -57,7 +57,7 @@ async function searchNative(escrowAddress, fetchJson) {
   return all;
 }
 
-const defaultFetch = async (url) => {
+export const defaultFetch = async (url) => {
   const res = await fetch(url, { signal: AbortSignal.timeout(30000) });
   if (!res.ok) throw Error("Diana search answered " + res.status);
   return res.json();
