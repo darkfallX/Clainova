@@ -1843,3 +1843,33 @@ dialog[open]::backdrop {
 .log-total strong {
   color: var(--green);
 }
+
+/* ---------- Payout proof (/proof/0x…) ---------- */
+.proof-stats > div {
+  align-content: start;
+}
+.proof-stats strong {
+  font-size: 28px;
+}
+.proof-entry {
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+.proof-entry > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.proof-entry p {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.reveal-rows {
+  display: grid;
+  gap: 4px;
+  margin: 14px 0 20px;
+}
+.reveal-row .helper {
+  min-height: 1.4em;
+}
