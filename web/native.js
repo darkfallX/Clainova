@@ -330,6 +330,13 @@ export async function openWindow(wallet, targets, api, progress, conversion) {
 export async function prepareKey(wallet, api, progress) {
   await setup(wallet, api, progress);
 }
+// Any of the setup messages the relay accepts (linking or revoking an assistant
+// key), in one hybrid transaction from the wallet's own account.
+export async function sendMessages(wallet, api, progress, messages, gasLimit, what) {
+  const keys = await setup(wallet, api, progress);
+  const response = await submit(keys, api, (info) => signedCalls(keys, info, messages, gasLimit), what);
+  return { hash: response.txhash };
+}
 // Moves the account's ML-DSA-87 key onto the key a recovery code gives, in one
 // hybrid transaction signed with the current key. Afterwards only the new key
 // signs for this account.
