@@ -12,10 +12,25 @@
 //   2. each number and salt hash to the commitment stored with the payment;
 //   3. each payment was funded by that account.
 // Shared by the browser, the server and the tests: no wallet, no network here.
-import { getAddress, hexlify, toUtf8Bytes } from "ethers";
+import { getAddress, hexlify, keccak256, toUtf8Bytes } from "ethers";
 import { phoneCommit } from "./escrow5.js";
 
 export const REVEAL_PURPOSE = "clainova-payout-proof-v1";
+
+// A bulk payout's list, fixed on chain. The fingerprint covers every deposit
+// exactly as fundMany receives it: salt, amount, expiry, stream length and the
+// salted phone commitment. The funding transaction carries it in its memo,
+// inside the bytes QoreChain checks the ML-DSA-87 signature over, so the list
+// and the money are one signed, atomic record. Anyone can recompute it from
+// the transaction's own calldata.
+export const LIST_MEMO = /^clainova-list:v1:(0x[0-9a-f]{64})$/;
+export function listFingerprint(asset, deposits) {
+  const lines = deposits.map((d, i) =>
+    [i, String(d[0]).toLowerCase(), BigInt(d[1]), BigInt(d[2]), BigInt(d[3]), String(d[5]).toLowerCase()].join("|"),
+  );
+  return keccak256(toUtf8Bytes(["clainova-list-v1", getAddress(asset).toLowerCase(), deposits.length].join("|") + String.fromCharCode(10) + lines.join(String.fromCharCode(10))));
+}
+export const listMemo = (asset, deposits) => "clainova-list:v1:" + listFingerprint(asset, deposits);
 const HEAD = "qorechain-msg-v1|qorechain-diana|Clainova payout proof";
 const LINE = /^(0x[0-9a-f]{64})\|([^|\n]{1,40})\|(0x[0-9a-f]{64})$/;
 
