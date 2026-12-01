@@ -375,7 +375,7 @@ async function handle(req, res) {
       /^\/proof\/0x[0-9a-fA-F]{40}$/.test(pathname);
     // Split bundles have hashed names that change with every build.
     const chunk =
-      /^\/(wallet|chunk|proof|mobile|assistant|lib|payout)-[A-Z0-9]{8}\.js$/.test(pathname) &&
+      /^\/(wallet|chunk|proof|mobile|assistant|lib|payout|native)-[A-Z0-9]{8}\.js$/.test(pathname) &&
       fs.existsSync(path.join("dist", pathname));
     requireThat(
       page || chunk || Object.hasOwn(staticFiles, pathname),
