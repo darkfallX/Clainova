@@ -11,10 +11,10 @@ Site: **https://clainova.onrender.com**
 1. Open **/try** and choose **Send, then collect**. You are the organiser.
 2. **Set up the sender wallet:** pick a password (10+ characters). The page makes a wallet with a post-quantum (ML-DSA-87) key.
    - *You should see:* progress lines such as "Registering your post-quantum key" and "Converting faucet fUSD for this payment".
-3. Enter an amount (1 test fUSD is fine), **Review payment**, then **Send**.
-   - *You should see:* "Payment issued" with a timeline: Escrow funded → Invitation ready → Waiting for collection. A real recipient would get this by SMS; here you open it yourself.
+3. **The recipient's number:** keep the sample number and the code will show on the page, or type **your own mobile number** to get the real invitation and code by text, sent from the organiser's phone (one texted payment per browser, 20 a day in all). Then **Continue**, **Review payment** and **Send**.
+   - *You should see:* "Payment issued" with a timeline: Escrow funded → Invitation ready (or "Invitation sent" if you typed your number) → Waiting for collection. With your own number, the invitation text arrives on your phone within a minute.
 4. Click **Open the invitation** (it opens a new tab). You are now the recipient.
-5. **Create my wallet** with a second password. Then **Get verification code**: in the demo the 6-digit code shows on the page instead of arriving by SMS. Type it.
+5. **Create my wallet** with a second password. Then **Get verification code**: with the sample number the 6-digit code shows on the page; with your own number it arrives by text. Type it.
 6. Leave the options as they are and **Approve and collect**.
    - *You should see:* "Collected" in about 10–20 seconds, then a receipt.
    - *Meanwhile, in the first tab:* the organiser page updates by itself ("sender page updated"), because it listens to QoreChain's own transaction stream.
@@ -97,6 +97,6 @@ node scripts/reverify.mjs
 ## What the public demo does not show
 
 - **Other assets and streams.** V5 also pays in test fBTC, fETH and native QOR, streams payouts over 7, 30 or 90 days, and can pay QOR or fETH out as fUSD in the same transaction. The demo organiser only holds faucet fUSD, so the public demo pays fUSD all at once. These ran on Diana with the real server on 30 November: [submission/diana-deployment-v5.json](../submission/diana-deployment-v5.json).
-- **Real SMS, WhatsApp, Telegram and email.** The demo shows the code on the page. Real SMS ran on real phones in the outside test ([/pilot](https://clainova.onrender.com/pilot)); the other channels need their providers' tokens.
+- **WhatsApp, Telegram and email.** Real SMS works in the demo when you type your own number, and ran on real phones in the outside test ([/pilot](https://clainova.onrender.com/pilot)); the other channels need their providers' tokens.
 - **The SIM-swap check.** It needs a mobile network's API account, which the demo doesn't have.
 - **Assistant keys and the organiser ledger.** They need an organiser sign-in. QoreX needs its browser extension.
