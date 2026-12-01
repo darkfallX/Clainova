@@ -91,9 +91,31 @@ After a ChatGPT review, the builder chose to add four things **on top of** the c
 ## Progress
 - [x] Handoff written (1 Dec 18:45)
 - [x] A0: "reveals N of M payments" on the auditor result (code and unit test done 1 Dec 19:10; `coverage()` in `web/payout-proof.js`, UI in `web/app.js` `audit()`). Still to do: full `npm test`, `npm run test:browser`, push, then check live on `/proof`
-- [ ] A: memo check, manifest, signed root, anchor, sealed report, tests, live run
-- [ ] B: /stats
-- [ ] C: fee/CORS check, then the exit page
+- [x] A code (1 Dec, about 19:40 UTC, committed, not yet pushed at the time of writing):
+  - `listFingerprint` / `listMemo` / `LIST_MEMO` in `web/payout-proof.js`;
+  - memo plumbing: `signedCalls` → `callEvm` → `call` → `wallet.fundMany(rows, conv, memo)`;
+  - the bulk payout in `web/app.js` computes the memo from `drafts.map(deposit)`;
+  - `server/payout.mjs` `escrowCalls` recomputes the fingerprint from the fundMany calldata and compares it with `tx.body.memo` (`funded.list = { count, fingerprint, memo, matches }`);
+  - `/proof` shows "Lists paid in one transaction" with a "List fixed on chain" pill;
+  - test in `tests/payout.test.mjs`.
+- [ ] A live: push, then run ONE real bulk payout on Diana and confirm that `/proof/<organiser>` shows "List fixed on chain".
+  - Bulk payouts send a real SMS to each number, so the builder must supply their own numbers, or use the harness in `.data/diana-run/`.
+  - Also check that Diana accepted a tx with a memo, that the relay passed it, and that the fee was unchanged.
+  - If Diana rejects memos: remove the memo argument in `web/app.js` (one line) and cut A, keeping A0.
+- [ ] A docs: one line each in the README, `docs/WALKTHROUGH.md` step 4, and `/judges`.
+- [x] B code (1 Dec, about 20:00 UTC, committed):
+  - `stats()` in `server/payout.mjs` (funded, collected, refunded, open, senders, collectors, median and fastest time to collect, collections signed post-quantum, lists);
+  - the `GET /api/stats` route in `server/start.mjs`;
+  - a "Checked now" row on `/judges` ("How people actually collect, measured from the chain"). A separate `/stats` page was not built; the judges row is where judges look.
+- [ ] B live: after the push, open `/api/stats` and `/judges` and check the numbers are sane (e.g. collected ≤ funded, median in minutes). There is no unit test for `stats()` yet: mocking the rpc Contract is fiddly. Add one if time allows.
+- [x] C check (1 Dec 20:05 UTC): `api-testnet.qore.host` and `evm-testnet.qore.host` both answer `Access-Control-Allow-Origin: *`, so a page on GitHub Pages can broadcast directly. Fees come from the wallet's own QOR (the AMM fee swap or the sponsor's earlier top-up), not from our server. **So C is feasible.**
+- [ ] C build: a static exit page that reuses `web/native.js` (`signedCalls`, the `crossVmMsg` builders) and `web/escrow5.js`, but broadcasts to Diana's REST itself instead of our `/api/native` relay. It should:
+  - restore from the `QRC1-…` recovery code (see how the receipt makes it in `web/wallet.js`);
+  - show the balance and payments;
+  - send;
+  - refund an expired payment.
+
+  Host it on GitHub Pages; the builder must turn on Pages in the repo settings.
 - [ ] README and festival wording, `docs/WALKTHROUGH.md` steps for A, B and C
 - [ ] Video plus about 20 s for A (builder approves before it goes public)
 - [ ] mode-win on the public link, then the builder submits
