@@ -266,9 +266,10 @@ export async function stableMessages(account, evm, api, route, amountIn, fusd) {
     convertFusd(account, evm, fusd, minOut),
   ];
 }
-export function signedCalls(keys, info, messages, gasLimit) {
+// memo: optional text inside the signed body, e.g. a bulk payout's list fingerprint.
+export function signedCalls(keys, info, messages, gasLimit, memo = "") {
   const { classicalKey, pqKey } = keys;
-  const bodyBytes = TxBody.encode(TxBody.fromPartial({ messages })).finish();
+  const bodyBytes = TxBody.encode(TxBody.fromPartial({ messages, memo })).finish();
   const authInfoBytes = AuthInfo.encode(
     AuthInfo.fromPartial({
       signerInfos: [
@@ -402,7 +403,7 @@ export async function rotateToRecovery(wallet, api, progress, code) {
 // the wallet's ML-DSA-87 signature and the EVM sees the wallet as msg.sender.
 // No EVM window is opened and no ECDSA-only EVM transaction is sent. Several
 // calls in one transaction succeed or fail together.
-export async function callEvm(wallet, api, progress, calls, kind, conversion, before = [], after = [], extraGas = 0n) {
+export async function callEvm(wallet, api, progress, calls, kind, conversion, before = [], after = [], extraGas = 0n, memo = "") {
   const keys = await setup(wallet, api, progress, conversion);
   const response = await submit(
     keys,
@@ -419,6 +420,7 @@ export async function callEvm(wallet, api, progress, calls, kind, conversion, be
         // Registering the encryption key in the same transaction used about 75k.
         // kind names a fixed limit, or is a computed one (a bulk payout grows per payment).
         (typeof kind === "bigint" ? kind : crossVmGas[kind]) + (before.length ? 150000n : 0n) + extraGas,
+        memo,
       ),
     "post-quantum transaction",
   );
