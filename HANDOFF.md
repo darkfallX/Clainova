@@ -1,0 +1,90 @@
+# Handoff: last build before submission (started 1 Dec 2026, 18:45 UTC)
+
+If you are a new Claude session and the builder typed "continue": this is the job. Read this file, then `HACKATHON.md`, then start at the first unticked item in **Progress**. Tick items here as you finish them, and commit this file as you go.
+
+## The decision (builder approved, 1 Dec)
+After a ChatGPT review, the builder chose to add four things **on top of** the current product, with nothing removed:
+1. **Pay a list**: this already exists. The organiser's Bulk payouts panel (`web/app.js`, `bulkPayouts()`, `#bulkOpen`) pastes a list, funds everyone in one V5 `fundMany` transaction (`web/wallet.js` `fundMany`), and texts each person.
+2. **The committed list and a complete auditor report** (the main new feature). See A below.
+3. **The `/stats` page**: measured from the chain alone. See B.
+4. **The exit page**: Clainova keeps working if our site disappears. See C.
+
+**Not doing:**
+- an SDK (least value to judges; only if everything else is live with time left);
+- any claim of "for governments" (no evidence; scholarships, prizes and grants are fine as examples).
+
+**New wording**, for the README and the festival page once the features are live: "Pay anyone by phone, and prove where every payment went."
+
+## Deadline and cut-offs (all UTC)
+- Submission deadline **2 Dec 23:59**. Aim to submit by 22:00.
+- **A** live and checked on https://clainova.onrender.com by **2 Dec 10:00**, or cut whole.
+- **B** by **2 Dec 14:00**, or cut whole.
+- **C**: the fee/CORS check comes first (at most 1 hour). Live by **2 Dec 17:00**, or ship it as read-only with the reason stated, or cut.
+- **2 Dec 17:00–21:00:**
+  - add about 20 s to the video for A (pipeline in `.data/video`, see memory `demo-video-style.md`; the final cut must stay under 3:00);
+  - the builder pastes `submission/festival-entry.md` onto the festival page (it may still say V4 there);
+  - run **mode-win** on the public link.
+- Nothing goes in half-built. Each push restarts Render twice, about 3 minutes apart, so batch pushes and wait before checking.
+
+## A. The committed list and a complete auditor report
+**Problem it closes:** today's payout proof (`web/payout-proof.js`, `/proof/0x…` in `web/app.js` around line 1870) reveals whichever payments the organiser picks. The auditor page does list every payment the account funded (read from Diana), but it never says what was left out. It also can't show people who were on the plan but never paid.
+
+**Build:**
+- **Commit the list in Bulk payouts.** Before funding, the organiser's browser writes a canonical manifest:
+  - one line per person: index, phone commitment (the same salted commitment the contract stores), asset, amount, expiry;
+  - a header with the programme name, sender, escrow, chain 9800 and the count.
+
+  Take its keccak256 as the root, then sign a statement with the account's ML-DSA-87 key, in the same `qorechain-msg-v1|qorechain-diana|…` style as `revealStatement`.
+- **Anchor the root on chain.** Preferred: in the memo of the same hybrid transaction that runs `fundMany`, so the list and the money are one atomic transaction. First check that the native tx builder in `web/native.js` and `callEvm` can carry a memo, and that `server/native.mjs` relays it. Fallback: a separate hybrid native transaction (a bank send of 1 uqor to self) with memo `clainova-list:<root>`, sent before funding.
+- **Auditor report.** The organiser seals the manifest plus salts to the auditor's ML-KEM-1024 key (reuse `sealProof`/`openProof` in `web/wallet.js`). On the auditor side (extend `checkReveal`), show for each person on the list:
+  - collected, waiting, refunded, or **never funded**;
+  - the root matches the on-chain memo, and pqcVerify accepts the statement under the key pqcKeyStatus reports;
+  - per asset: funded = paid + refunded + still locked.
+- **Also, smallest piece (do first, it's cheap):** the existing reveal result says "This proof reveals N of the M payments this account funded" and lists the ones not included.
+- **Tests:** unit tests next to `tests/payout.test.mjs` (manifest format, root, a tampered line, an omitted person, the totals). Then run it live once on Diana with the sample list.
+
+## B. `/stats`: onboarding numbers, from the chain alone
+- Server-side, cached for 10 minutes. Reuse the watchtower's chain scan (`server/watch.mjs`: `searchNative`, and `DEPLOYED_AT` for V5's start block) over V5 (optionally V4).
+- **Metrics:**
+  - payments funded;
+  - % collected;
+  - median time from funding to collection;
+  - refunded;
+  - waiting;
+  - distinct recipient wallets;
+  - recipients who later made a transaction of their own;
+  - collections signed post-quantum.
+- Show the sample size plainly. Small numbers are fine; never pad them.
+- Add the route to `server/start.mjs`, the page to `web/app.js` (match the existing style; no arrows on buttons), a link from `/judges`, and a test.
+
+## C. The exit page: Clainova keeps working if we disappear
+- **First, at most 1 hour:** can a browser on another origin, such as GitHub Pages, broadcast a hybrid native tx straight to `https://api-testnet.qore.host` (CORS), and does it need our server's fee sponsor (`server/native.mjs` relay)? A recipient wallet that swapped for QOR fees (the AMM step) can pay its own.
+- **If yes:** build a static page (e.g. `exit/index.html`, published via GitHub Pages) using the same `web/` modules. It should:
+  - restore the wallet from the `QRC1-…` recovery code;
+  - show the balance and this wallet's escrow payments;
+  - send to an address;
+  - refund an expired payment back to the sender, all straight to Diana.
+- **If no:** a read-only page (balance and payments) that says plainly why sending needs a fee payer, and what a user does then.
+- **Also write down what already survives us:**
+  - keys are in the user's browser;
+  - the recovery code;
+  - every record can be rebuilt from Diana;
+  - unclaimed money can only go back to the sender.
+
+## Rules (from the builder; always apply)
+- Commits: one file per commit, short simple messages, no Claude co-author line. The builder asked for commits and pushes along the way.
+- Never put secrets or phone numbers in committed files. Never `source .data/host.env`; use `node --import ./.data/diana-deployer/env.mjs`.
+- Never move or spend crypto yourself; the builder does that.
+- Don't edit `contracts/ClainovaClaims.sol`. No new contract (no time to audit one).
+- Verify live (desktop and phone width) before saying anything works; run `npm test` and `npm run test:browser` before each push.
+- Ask the builder before replacing the public video (GitHub release `demo-video`) or the README video link. The new cut is at `.data/video/out/clainova-demo-v2.mp4` (2:32), not yet approved.
+
+## Progress
+- [x] Handoff written (1 Dec 18:45)
+- [ ] A0: "reveals N of M payments" on the auditor result
+- [ ] A: memo check, manifest, signed root, anchor, sealed report, tests, live run
+- [ ] B: /stats
+- [ ] C: fee/CORS check, then the exit page
+- [ ] README and festival wording, `docs/WALKTHROUGH.md` steps for A, B and C
+- [ ] Video plus about 20 s for A (builder approves before it goes public)
+- [ ] mode-win on the public link, then the builder submits
