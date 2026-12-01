@@ -562,6 +562,11 @@ async function handle(req, res) {
     requireThat(/^0x[0-9a-fA-F]{40}$/.test(parts[2] || ""), "Give a 0x address.");
     requireThat(store.limit("proof:" + store.sign(clientAddress(req)), 120, 3600, now()), "Too many requests. Try again in a while.", 429);
     data = await payout.ledger(parts[2]);
+  } else if (route === "GET /api/stats") {
+    // Onboarding numbers for the whole escrow, from the chain-only index.
+    requireThat(payout, "Page unavailable.", 404);
+    requireThat(store.limit("stats:" + store.sign(clientAddress(req)), 120, 3600, now()), "Too many requests. Try again in a while.", 429);
+    data = await payout.stats();
   } else if (route === "GET /api/judges") {
     // For /judges: the latest full re-check (committed to the repository) and
     // the second verifier's public log, fetched here so the page's connection
