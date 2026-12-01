@@ -98,7 +98,7 @@ After a ChatGPT review, the builder chose to add four things **on top of** the c
   - `server/payout.mjs` `escrowCalls` recomputes the fingerprint from the fundMany calldata and compares it with `tx.body.memo` (`funded.list = { count, fingerprint, memo, matches }`);
   - `/proof` shows "Lists paid in one transaction" with a "List fixed on chain" pill;
   - test in `tests/payout.test.mjs`.
-- [ ] A live: push, then run ONE real bulk payout on Diana and confirm that `/proof/<organiser>` shows "List fixed on chain".
+- [x] A live (1 Dec, 21:20 UTC): bulk list of 6 on Diana, tx 87ABA1D6…, memo matches on the live ledger. Fixed two bugs it found: V5 bulk gas (now 700k + 300k per person) and the list helpers chunk 404 (loaded through payout.js now). Original note: push, then run ONE real bulk payout on Diana and confirm that `/proof/<organiser>` shows "List fixed on chain".
   - Bulk payouts send a real SMS to each number, so the builder must supply their own numbers, or use the harness in `.data/diana-run/`.
   - Also check that Diana accepted a tx with a memo, that the relay passed it, and that the fee was unchanged.
   - If Diana rejects memos: remove the memo argument in `web/app.js` (one line) and cut A, keeping A0.
@@ -114,7 +114,7 @@ After a ChatGPT review, the builder chose to add four things **on top of** the c
   - checked in the browser pane from another origin: it opens an encrypted backup, reads fUSD and QOR from Diana, finds the funded payments, and says read-only when the wallet has no QOR. The Diana reads also ran from Node against the demo organiser.
   - **Not tested live:** sending and refunding from the exit page. They need a wallet with test QOR, and the builder must agree to a test transfer. The signing code is the app's own; only the broadcast shim (`dianaApi`) is new.
   - **Limit:** the payments search reads the wallet's last 100 transactions.
-- [ ] C publish: the builder turns on GitHub Pages (repo Settings → Pages → Deploy from a branch → main, /docs). The URL is then https://darkfallx.github.io/Clainova/exit/. Check it loads there, then link it from `/judges`, the README and the receipt.
-- [ ] README and festival wording, `docs/WALKTHROUGH.md` steps for A, B and C
+- [x] C live (1 Dec, 21:25 UTC): GitHub Pages is on; the exit page sent 0.05 fUSD (tx A2392A84…). Original note: the builder turns on GitHub Pages (repo Settings → Pages → Deploy from a branch → main, /docs). The URL is then https://darkfallx.github.io/Clainova/exit/. Check it loads there, then link it from `/judges`, the README and the receipt.
+- [x] README, WALKTHROUGH step 6, and the GitHub description and topics (1 Dec, 21:35 UTC). Still to do: festival page wording. Original note: README and festival wording, `docs/WALKTHROUGH.md` steps for A, B and C
 - [ ] Video plus about 20 s for A (builder approves before it goes public)
 - [ ] mode-win on the public link, then the builder submits
