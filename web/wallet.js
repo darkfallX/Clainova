@@ -380,9 +380,9 @@ const EVM_GAS = { claim: 600000n, claimV4: 1300000n, claimV5: 1900000n, fund: 15
       true,
     );
   }
-  async function call(calls, kind, conversion, withKem = false, after = [], extraGas = 0n, first = []) {
+  async function call(calls, kind, conversion, withKem = false, after = [], extraGas = 0n, first = [], memo = "") {
     const before = [...first, ...(withKem ? await kemRegistration() : [])];
-    return callEvm(wallet, api, progress, calls, kind, conversion, before, after, extraGas);
+    return callEvm(wallet, api, progress, calls, kind, conversion, before, after, extraGas, memo);
   }
   const scope = (targets, conversion) =>
     openWindow(wallet, targets, api, progress, conversion);
@@ -602,7 +602,8 @@ const EVM_GAS = { claim: 600000n, claimV4: 1300000n, claimV5: 1900000n, fund: 15
     },
     // Bulk payouts (V4): approve the total once and fund every payment with one
     // fundMany call, in one hybrid-signed transaction.
-    async fundMany(rows, allowConversion = false) {
+    // memo: the list's fingerprint (clainova-list:v1:…), signed with the transaction.
+    async fundMany(rows, allowConversion = false, memo = "") {
       if (!v4) throw Error("Paying several people at once needs the V4 escrow.");
       if (external) throw Error("Bulk payouts need a Clainova wallet. With QoreX, send payments one at a time.");
       const total = rows.reduce((sum, r) => sum + BigInt(r.amount), 0n);
@@ -623,6 +624,10 @@ const EVM_GAS = { claim: 600000n, claimV4: 1300000n, claimV5: 1900000n, fund: 15
         500000n + 120000n * BigInt(rows.length),
         conversion,
         true,
+        [],
+        0n,
+        [],
+        memo,
       );
     },
     async refund(row) {
