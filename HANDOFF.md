@@ -40,6 +40,15 @@ After a ChatGPT review, the builder chose to add four things **on top of** the c
   - collected, waiting, refunded, or **never funded**;
   - the root matches the on-chain memo, and pqcVerify accepts the statement under the key pqcKeyStatus reports;
   - per asset: funded = paid + refunded + still locked.
+- **Refined after reading the code (1 Dec, 19:10 UTC):**
+  - `fundMany` funds the whole list in one transaction, so "never funded" can't happen. What A adds is a **named programme**.
+  - The bulk payout's funding transaction carries the memo `clainova-list:v1:<keccak256 of the canonical list>`, along with the programme name.
+  - The memo sits inside the hybrid-signed body bytes, so QoreChain itself verifies the account's ML-DSA-87 signature over it. No separate statement signature is needed.
+  - **To build:**
+    - an optional `memo` argument on `signedCalls` and `callEvm` (`web/native.js`, `TxBody.fromPartial({ messages, memo })`), passed through `wallet.fundMany(rows, conv, memo)`;
+    - check that `server/native.mjs` relays a body that has a memo;
+    - the organiser's browser keeps the list (phones and salts) in localStorage;
+    - the programme report on `/proof` is scoped to the funding tx: each person's state, the totals adding up, and coverage of every payment in that tx.
 - **Also, smallest piece (do first, it's cheap):** the existing reveal result says "This proof reveals N of the M payments this account funded" and lists the ones not included.
 - **Tests:** unit tests next to `tests/payout.test.mjs` (manifest format, root, a tampered line, an omitted person, the totals). Then run it live once on Diana with the sample list.
 
@@ -81,7 +90,7 @@ After a ChatGPT review, the builder chose to add four things **on top of** the c
 
 ## Progress
 - [x] Handoff written (1 Dec 18:45)
-- [ ] A0: "reveals N of M payments" on the auditor result
+- [x] A0: "reveals N of M payments" on the auditor result (code and unit test done 1 Dec 19:10; `coverage()` in `web/payout-proof.js`, UI in `web/app.js` `audit()`). Still to do: full `npm test`, `npm run test:browser`, push, then check live on `/proof`
 - [ ] A: memo check, manifest, signed root, anchor, sealed report, tests, live run
 - [ ] B: /stats
 - [ ] C: fee/CORS check, then the exit page
