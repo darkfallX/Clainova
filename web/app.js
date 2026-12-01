@@ -338,7 +338,7 @@ async function counter() {
   }
   const info = demoSend ? {} : await api("/api/payments");
   const instructions = demoSend
-    ? "You are the organiser. This sample number stands in for a real one, and no SMS is sent."
+    ? "You are the organiser. Keep the sample number to see the code on the page, or enter your own mobile number to get the real invitation and code by text."
     : local
     ? "Enter their mobile number. You can try the invitation in the rehearsal inbox."
     : "Enter their mobile number. They’ll get an invitation by SMS after you fund the payment.";
@@ -354,6 +354,7 @@ async function counter() {
             <option value="NG">NG +234</option>
           </select><input type="tel" required id="phone" autocomplete="tel" placeholder="801 234 5678" aria-describedby="phoneError"></div>
           <span class="field-error" id="phoneError" aria-live="polite"></span>
+          <span class="helper" id="phoneNote" hidden>One texted payment per browser, 20 a day in all. Texts come from the organiser’s own phone.</span>
         </div>
         <button class="primary wide">Continue</button>
       </form>
@@ -400,8 +401,7 @@ async function counter() {
   <div class="strip"><span>${local ? "Rehearsal balance · " + money(info.balance) + " test fUSD" : "QoreChain Diana · ERC-20 test fUSD"}</span>${demoSend ? '<a href="/try">Back</a>' : '<a href="/ledger">View ledger <span aria-hidden="true">↗</span></a>'}</div>`, "counter");
   if (demoSend) {
     el("#phone").value = "800 000 0000";
-    el("#phone").readOnly = true;
-    el("#dial").disabled = true;
+    el("#phoneNote").hidden = false;
     el("#amount").value = "1";
     el("#amount").readOnly = true;
     el("#period").replaceChildren(new Option("7 days", "604800"));
@@ -410,7 +410,8 @@ async function counter() {
   }
   tilt(el(".counter-scene"));
 
-  let recipient = "";
+  let recipient = "",
+    texted = false;
   const phone = el("#phone");
   const dial = el("#dial");
   const amount = el("#amount");
@@ -449,8 +450,9 @@ async function counter() {
     const entered = phone.value.replace(/[\s()-]/g, "");
     let full = "",
       error = "";
+    texted = false;
     if (!entered) error = "Enter the recipient’s mobile number.";
-    else if (demoSend) full = "+2348000000000";
+    else if (demoSend && dial.value === "NG" && entered.replace(/^\+?234|^0/, "") === "8000000000") full = "+2348000000000";
     else {
       const { parsePhoneNumberFromString } = await phoneLib;
       // A number typed with "+" picks its own country.
@@ -458,6 +460,7 @@ async function counter() {
       if (!parsed?.isValid()) error = "Check this is a mobile number for the selected country.";
       else {
         full = parsed.number;
+        texted = demoSend;
         if (parsed.country && [...dial.options].some((o) => o.value === parsed.country)) dial.value = parsed.country;
       }
     }
@@ -469,8 +472,8 @@ async function counter() {
     }
     clearPhoneError();
     recipient = full;
-    el("#confirmedPhone").textContent = demoSend ? "a sample number" : recipient;
-    el("#slipPhone").textContent = demoSend ? "Sample number" : recipient;
+    el("#confirmedPhone").textContent = demoSend && !texted ? "a sample number" : recipient;
+    el("#slipPhone").textContent = demoSend && !texted ? "Sample number" : recipient;
     showAmount(true);
   });
   click("#editRecipient", () => showAmount(false));
@@ -633,7 +636,7 @@ async function counter() {
       modal(
         "Review payment",
         summary([
-          ["To", demoSend ? "Sample number" : b.phone],
+          ["To", demoSend && !texted ? "Sample number" : b.phone],
           ["Amount", b.amount + " test " + symbol(b)],
           ...(b.vestSeconds ? [["Payout", "Streamed over " + b.vestSeconds / 86400 + " days"]] : []),
           ["Collection period", el("#period").selectedOptions[0].text],
@@ -654,7 +657,7 @@ async function counter() {
       bindWallet(review);
       click("#issue", async () => {
         status("Preparing payment…");
-        if (demoSend) return sendDemo(b.note);
+        if (demoSend) return sendDemo(b.note, texted ? recipient : null);
         let row = await api("/api/payments", {
           ...b,
           requestKey,
@@ -679,12 +682,12 @@ async function counter() {
     review();
   });
 }
-async function sendDemo(note) {
+async function sendDemo(note, phone) {
   const sender = wallet.current.address;
   status("Sending test tokens to your wallet…");
   await api("/api/try/fund", { destination: sender });
   await wallet.waitForGas(1n);
-  const row = await api("/api/try/send", { sender, note });
+  const row = await api("/api/try/send", { sender, note, ...(phone ? { phone } : {}) });
   if (row.state === "draft") {
     const tx = await wallet.fund(row, true);
     await api("/api/try/evidence", { id: row.id, hash: tx.hash });
@@ -843,7 +846,7 @@ function simNote(row) {
 function issued(row) {
   const done = row.state === "collected";
   // Funding, delivery and collection are separate events; show each truthfully.
-  const sent = row.demo || (row.delivery && row.delivery !== "unsent");
+  const sent = (row.demo && !row.texted) || (row.delivery && row.delivery !== "unsent");
   const steps = [
     [
       true,
@@ -859,12 +862,12 @@ function issued(row) {
     [
       sent,
       sent
-        ? local || row.demo
+        ? local || (row.demo && !row.texted)
           ? "Invitation ready"
           : "Invitation sent"
         : "Invitation not sent yet",
       sent
-        ? row.demo
+        ? row.demo && !row.texted
           ? "A real recipient gets this by SMS"
           : local
           ? "In the rehearsal inbox"
@@ -884,7 +887,9 @@ function issued(row) {
           row.demo
             ? done
               ? "The recipient’s own wallet collected it from the escrow on Diana."
-              : "Now be the recipient. Open the invitation and collect it into a second wallet. This page updates when you do."
+              : row.texted
+                ? "We texted the invitation to " + esc(row.mask) + ". Open it on that phone, or here, and collect it into a second wallet. This page updates when you do."
+                : "Now be the recipient. Open the invitation and collect it into a second wallet. This page updates when you do."
             : local
             ? "Your invitation is ready in the rehearsal inbox."
             : "Invitation " + esc(row.delivery) + "."
@@ -1495,17 +1500,19 @@ async function collect() {
   let contents =
     rail +
     '<h1>A payment for you.</h1><p class="helper claim-intro">' +
-    (r.demo
+    (r.demo && !r.texted
       ? "This is a public demo payment. The code appears on this page instead of going to a phone. Everything else is the real flow on Diana."
-      : "Verify your number and collect into your own wallet.") +
+      : r.texted
+        ? "A demo payment, texted to your number. Your code comes by text too; everything else is the real flow on Diana."
+        : "Verify your number and collect into your own wallet.") +
     "</p>";
   if (!token) {
-    contents += verificationStep(r.verification, r.demo, r.channels);
+    contents += verificationStep(r.verification, r.demo && !r.texted, r.channels);
   } else {
     contents +=
       '<div class="step"><p class="confirmed">' +
       checkIcon +
-      (r.demo ? "Code verified" : "Number verified · " + esc(r.mask)) +
+      (r.demo && !r.texted ? "Code verified" : "Number verified · " + esc(r.mask)) +
       "</p>" +
       walletBox();
     if (wallet.current)
