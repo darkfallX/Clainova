@@ -139,6 +139,31 @@ test("the public index reads fund, claim and refund calls out of native cross-VM
   assert.deepEqual(escrowCalls(tx, sender.address), []);
 });
 
+test("a bulk payout's list is fixed by the signed memo of the transaction that funds it", async () => {
+  const { listFingerprint, listMemo } = await import("../web/payout-proof.js");
+  const account = nativeKeys(HDNodeWallet.fromPhrase(Wallet.createRandom().mnemonic.phrase)).account;
+  const FUSD = "0x97143B771D34ddb9130b807b135Ae675A5a963CA";
+  const deposits = [1, 2, 3].map((i) => [salt(20 + i), 1000000n * BigInt(i), 1796100000n, 0, salt(30 + i), salt(40 + i)]);
+  const tx = (memo, ds = deposits) => ({
+    code: 0,
+    txhash: "CD".repeat(32),
+    height: "120",
+    timestamp: "2026-12-01T20:00:00Z",
+    events: [{ type: "crossvm_response", attributes: [{ key: "status", value: "executed" }, { key: "msg_index", value: "0" }] }],
+    tx: { body: { memo, messages: [{ "@type": "/qorechain.crossvm.v1.MsgCrossVMCall", sender: account, target_contract: ESCROW, payload: Buffer.from(getBytes(escrowV5.encodeFunctionData("fundMany", [FUSD, ds]))).toString("base64") }] } },
+  });
+  const calls = escrowCalls(tx(listMemo(FUSD, deposits)), ESCROW);
+  assert.equal(calls.length, 3);
+  assert.ok(calls.every((c) => c.list.matches && c.list.count === 3), "the memo matches the deposits in the same call");
+  assert.equal(calls[0].list.fingerprint, listFingerprint(FUSD, deposits));
+  // Any change to the list (one phone commitment, one amount, one person left out) changes the fingerprint.
+  const swapped = deposits.map((d, i) => (i === 1 ? [...d.slice(0, 5), salt(99)] : d));
+  assert.notEqual(listFingerprint(FUSD, swapped), listFingerprint(FUSD, deposits));
+  assert.notEqual(listFingerprint(FUSD, deposits.slice(0, 2)), listFingerprint(FUSD, deposits));
+  assert.ok(escrowCalls(tx(listMemo(FUSD, deposits), swapped), ESCROW).every((c) => !c.list.matches), "a memo for another list does not match");
+  assert.ok(escrowCalls(tx(""), ESCROW).every((c) => c.list.memo === null && !c.list.matches), "no memo, no list");
+});
+
 // ------------------------------------------------------------ SIWQ
 function siwqFor(wallet, { now = 1796070000 } = {}) {
   const keys = nativeKeys(wallet);
