@@ -11,6 +11,7 @@ import { Contract, Interface, formatUnits, getAddress, ZeroAddress } from "ether
 import { parseAddress } from "@qorechain/qoresign";
 import { paymentId, searchNative, defaultFetch } from "./watch.mjs";
 import { escrowV5, assetOf, FUSD } from "../web/escrow5.js";
+import { listFingerprint, LIST_MEMO } from "../web/payout-proof.js";
 
 const SPAN = 9000;
 const STATES = ["none", "open", "collected", "refunded"];
@@ -44,7 +45,14 @@ export function escrowCalls(tx, escrowAddress) {
     const sender = getAddress(parseAddress(m.sender).hex);
     const at = { hash: tx.txhash, height: Number(tx.height), time: Date.parse(tx.timestamp) / 1000 || null, by: sender };
     if (call.name === "fund") out.push({ kind: "funded", id: paymentId(sender, call.args[1][0]), ...at });
-    else if (call.name === "fundMany") for (const d of call.args[1]) out.push({ kind: "funded", id: paymentId(sender, d[0]), ...at });
+    else if (call.name === "fundMany") {
+      // A bulk payout: the list's fingerprint from this call's own deposits,
+      // and whether the signed memo of the same transaction commits to it.
+      const fingerprint = listFingerprint(call.args[0], call.args[1]);
+      const memo = LIST_MEMO.exec(tx.tx?.body?.memo || "")?.[1] || null;
+      const list = { count: call.args[1].length, fingerprint, memo, matches: memo === fingerprint };
+      for (const d of call.args[1]) out.push({ kind: "funded", id: paymentId(sender, d[0]), ...at, list });
+    }
     else if (call.name === "fundSent") out.push({ kind: "funded", id: paymentId(sender, call.args[0][0]), ...at });
     else if (call.name === "claim") out.push({ kind: "collected", id: call.args[0], ...at });
     else if (call.name === "withdraw") out.push({ kind: "withdrawn", id: call.args[0], ...at });
@@ -68,7 +76,8 @@ export function createPayoutProof({ escrow: escrowAddress, rpc, fromBlock, fetch
     const { kind, id, ...at } = e;
     if (kind === "withdrawn") {
       if (!row.withdrawals.some((w) => w.hash === at.hash)) row.withdrawals.push(at);
-    } else row[kind] ||= at;
+    } else if (kind === "funded" && at.list && row.funded && !row.funded.list) row.funded = at;
+    else row[kind] ||= at;
     index.set(id, row);
   }
   async function time(block) {
