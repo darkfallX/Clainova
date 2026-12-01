@@ -154,7 +154,7 @@ export function service({ store, authority, live, config, clock = now }) {
         return store.patch(row.id, {
           state: p.state,
           // A closed payment needs no number to text: keep only the sealed copy.
-          ...(["collected", "refunded"].includes(p.state) && row.sealed ? { phone: null } : {}),
+          ...(["collected", "refunded"].includes(p.state) && (row.sealed || row.texted) ? { phone: null } : {}),
           ...(p.state === "collected"
             ? { destination: p.destination, ended: clock() }
             : {}),
@@ -210,12 +210,13 @@ export function service({ store, authority, live, config, clock = now }) {
       ended,
       sender,
       delivery,
-      mask: row.demo
+      mask: row.demo && !row.texted
         ? owner
           ? "Sample number"
           : "Code on this page"
         : "•••• " + row.last4,
       demo: row.demo,
+      ...(row.texted ? { texted: true } : {}),
       ...(version >= 5
         ? { asset: row.asset || FUSD, vestSeconds: row.vestSeconds || 0, vestStart: row.vestStart, paid: row.paid, payTo: row.payTo }
         : {}),
@@ -233,7 +234,7 @@ export function service({ store, authority, live, config, clock = now }) {
   }
   async function notify(row) {
     active(row);
-    requireThat(!row.demo, "Demo payments are not sent by SMS.", 409);
+    requireThat(!row.demo || row.texted, "Demo payments are not sent by SMS.", 409);
     return locked("sms:" + row.id, async () => {
       requireThat(
         store.limit("notify:" + row.id, 5, 3600, clock()),
@@ -294,7 +295,7 @@ export function service({ store, authority, live, config, clock = now }) {
   // confirms with the recipient another way (server/simswap.mjs).
   async function simGuard(row, phone) {
     const sim = config.simSwap;
-    if (!sim || local || row.demo) return;
+    if (!sim || local || (row.demo && !row.texted)) return;
     if (row.simAllowed) return;
     const fresh = row.simCheck && clock() - row.simCheck.at < 600 && !row.simCheck.error;
     const r = fresh ? row.simCheck : { ...(await sim.check(phone)), at: clock(), provider: sim.name, hours: sim.hours };
@@ -365,7 +366,7 @@ export function service({ store, authority, live, config, clock = now }) {
         returning,
       };
     },
-    async create(owner, body) {
+    async create(owner, body, { texted = false } = {}) {
       requireThat(
         /^[a-f0-9-]{36}$/.test(body.requestKey || ""),
         "Missing payment request identifier.",
@@ -378,7 +379,9 @@ export function service({ store, authority, live, config, clock = now }) {
       if (prior) return view(store.get(prior.id), true);
       const demo = body.demo === true;
       requireThat(!demo || this.demo, "Demo payments are off.", 403);
-      const data = paymentInput(body, demo);
+      // A texted demo payment has a real number; a plain demo payment has none.
+      const sample = demo && !texted;
+      const data = paymentInput(body, sample);
       const seconds = Number(body.seconds);
       requireThat(
         [86400, 604800, ...(local ? [60] : []), ...(demo ? [2505600] : [])].includes(
@@ -406,15 +409,16 @@ export function service({ store, authority, live, config, clock = now }) {
         ...data,
         cohort: local ? "rehearsal" : demo ? "demo" : config.cohort,
         demo: demo || undefined,
+        texted: texted || undefined,
         requestKey: body.requestKey,
-        phone: demo ? null : store.encrypt(data.phone),
+        phone: sample ? null : store.encrypt(data.phone),
         // The organiser's own copy of the number and note, sealed in their browser
         // with QoreSeal (ML-KEM-1024) to their key on QoreChain's registry. The
         // service cannot open it; once the payment closes it is the only full copy.
         sealed: sealedCopy(body.sealed),
         // An optional address for the invitation link only; codes never go by email.
         email: !demo && channels.email && emailAddress(body.email) ? store.encrypt(emailAddress(body.email)) : undefined,
-        last4: demo ? "" : data.phone.slice(-4),
+        last4: sample ? "" : data.phone.slice(-4),
         id,
         owner,
         sender,
@@ -422,8 +426,8 @@ export function service({ store, authority, live, config, clock = now }) {
         created: t,
         expiry: t + seconds,
         state: local ? "funded" : "draft",
-        delivery: demo ? "code shown on the page" : "unsent",
-        ...(version >= 5 ? { asset, vestSeconds, phoneCommit: phoneCommitFor(id, demo ? null : data.phone) } : {}),
+        delivery: sample ? "code shown on the page" : "unsent",
+        ...(version >= 5 ? { asset, vestSeconds, phoneCommit: phoneCommitFor(id, sample ? null : data.phone) } : {}),
       };
       store.save(row);
       if (local) await notify(row);
@@ -445,14 +449,29 @@ export function service({ store, authority, live, config, clock = now }) {
           );
           return view(await sync(prior), true);
         }
-        return this.create(owner, {
-          demo: true,
-          amount: "1",
-          note: String(body.note || "").slice(0, 80),
-          seconds: 604800,
-          requestKey: randomUUID(),
-          sender,
-        });
+        // Their own number gets the real invitation and code by SMS, from the
+        // organiser's phone: one per visitor and DEMO_TEXTS (20) a day in all,
+        // so the public page can't spend that SIM's airtime on anyone it likes.
+        const phone = body.phone && String(body.phone).replace(/[ ()-]/g, "") !== "+2348000000000" ? body.phone : null;
+        if (phone) {
+          requireThat(live?.send, "Texting is off on this server. Leave the sample number.", 409);
+          paymentInput({ phone, amount: "1", note: "" });
+          requireThat(store.limit("demo-text:" + visitor, 1, 86400, clock()), "This browser has already had its texted demo payment today. Leave the sample number to see the code on the page.", 429);
+          requireThat(store.limit("demo-text-all", config.demoTexts ?? 20, 86400, clock()), "Today’s texted demo payments are used up. Leave the sample number to see the code on the page.", 429);
+        }
+        return this.create(
+          owner,
+          {
+            demo: true,
+            amount: "1",
+            note: String(body.note || "").slice(0, 80),
+            seconds: 604800,
+            requestKey: randomUUID(),
+            sender,
+            ...(phone ? { phone } : {}),
+          },
+          { texted: !!phone },
+        );
       });
     },
     // Test QOR and 1 test fUSD for that sender wallet, once per visitor.
@@ -463,7 +482,11 @@ export function service({ store, authority, live, config, clock = now }) {
     async sent(visitor) {
       requireThat(this.demo, "Demo sends are off.", 404);
       const [row] = store.list("visitor:" + visitor);
-      return { row: row ? view(await sync(row), true) : null };
+      if (!row) return { row: null };
+      let fresh = await sync(row);
+      if (fresh.texted && fresh.state === "funded" && fresh.delivery === "unsent")
+        fresh = await notify(fresh).catch(() => store.patch(fresh.id, { delivery: "SMS failed; open the invitation here" }));
+      return { row: view(fresh, true) };
     },
     // Hands one funded demo payment to a visitor. A visitor keeps the same one
     // until it is collected, and an unused one is released after two hours.
@@ -629,16 +652,19 @@ export function service({ store, authority, live, config, clock = now }) {
     async code(link, via = "sms") {
       const row = await sync(fromLink(link));
       requireThat(via !== "whatsapp" || channels.whatsapp, "WhatsApp delivery is off.", 404);
-      if (!local && !row.demo) await simGuard(row, store.decrypt(row.phone));
+      const texts = !local && (!row.demo || row.texted);
+      // A texted demo payment costs the organiser's SIM a message per code.
+      requireThat(!row.texted || store.limit("demo-code:" + row.id, 2, 86400, clock()), "This demo payment has had its two texted codes. Send a new one from /try/send to try again.", 429);
+      if (texts) await simGuard(row, store.decrypt(row.phone));
       const pin = issueCode(row);
-      if (!local && !row.demo) {
+      if (texts) {
         const phone = store.decrypt(row.phone);
         if (via === "whatsapp") await channels.whatsapp.send(phone, codeText(pin));
         else await live.send(phone, codeText(pin));
       }
       return local
         ? { localCode: pin }
-        : row.demo
+        : row.demo && !row.texted
           ? { pageCode: pin }
           : { sent: true };
     },
