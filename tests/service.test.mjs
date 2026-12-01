@@ -447,3 +447,52 @@ test("a payout's sealed copy is kept for the organiser alone, and the readable n
   assert.equal(after.phoneKept, false);
   assert.equal(after.sealed, sealed);
 });
+
+// A visitor may have the demo payment texted to their own number, within caps,
+// so the public page can't spend the organiser's SIM on anyone it likes.
+test("a texted demo payment goes to the visitor's own number by SMS, within the caps", async () => {
+  const chain = new Map(),
+    texts = [];
+  const { app, store } = fixture(
+    {
+      read: async (id) => chain.get(id) || { state: "draft" },
+      send: async (to, text) => texts.push({ to, text }),
+      sponsored: true,
+      sponsor: async () => {},
+      evidence: async () => ({ hash: "0xabc", block: 1 }),
+    },
+    { demo: true, demoTexts: 2 },
+  );
+  const sender = () => Wallet.createRandom().address;
+  // The sample number stays a sample: nothing is texted, the code shows on the page.
+  const sample = await app.send("v0", { sender: sender(), phone: "+2348000000000" });
+  assert.equal(sample.mask, "Sample number");
+  assert.equal(sample.texted, undefined);
+  // Their own number: stored encrypted, masked, and texted once the payment is funded.
+  const s1 = sender();
+  const row = await app.send("v1", { sender: s1, phone: "+254712345678" });
+  assert.equal(row.texted, true);
+  assert.equal(row.mask, "•••• 5678");
+  assert.notEqual(store.get(row.id).phone, "+254712345678", "stored encrypted");
+  assert.equal(texts.length, 0, "nothing is texted before funding");
+  chain.set(row.id, { ...row, state: "funded" });
+  const { row: sent } = await app.sent("v1");
+  assert.equal(texts.length, 1);
+  assert.equal(texts[0].to, "+254712345678");
+  assert.match(texts[0].text, /https:\/\/example\.org\/c\/[0-9a-f]{64}\.[0-9a-f]{64}/);
+  assert.notEqual(sent.delivery, "unsent");
+  await app.sent("v1");
+  assert.equal(texts.length, 1, "the invitation is texted once");
+  // Its codes go by SMS too, at most two.
+  const link = sent.link;
+  assert.deepEqual(await app.code(link), { sent: true });
+  assert.match(texts[1].text, /Clainova collection code: \d{6}/);
+  assert.equal((await app.open(link)).texted, true);
+  // Bad numbers are refused before anything is stored or texted.
+  await assert.rejects(app.send("v2", { sender: sender(), phone: "+2341" }), /mobile number/);
+  // The daily cap counts texted payments across all visitors.
+  await app.send("v3", { sender: sender(), phone: "+2348031234567" });
+  await assert.rejects(app.send("v4", { sender: sender(), phone: "+2348031234568" }), /used up/);
+  // A visitor over the cap can still send with the sample number.
+  assert.equal((await app.send("v4", { sender: sender() })).mask, "Sample number");
+});
