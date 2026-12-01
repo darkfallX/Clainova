@@ -126,6 +126,8 @@ const app = service({
   config: {
     origin,
     demo: env.DEMO_PAYMENTS === "on",
+    // Demo payments a visitor may have texted to their own number, per day in all.
+    demoTexts: Math.max(0, Number(env.DEMO_TEXTS ?? 20) || 0),
     organiser: (env.ORGANISER_NAME || "").trim().slice(0, 40),
     cohort: env.COHORT === "field" ? "field" : "team",
     contract: local ? undefined : env.ESCROW_ADDRESS,
