@@ -104,6 +104,40 @@ export function createPayoutProof({ escrow: escrowAddress, rpc, fromBlock, fetch
   const fresh = () => (clock() - refreshed < 30 ? Promise.resolve() : (job ||= refresh().finally(() => (job = null))));
 
   return {
+    /**
+     * Onboarding numbers for the whole escrow, from the same chain-only index:
+     * how many payments were funded, collected, refunded or still open, how long
+     * collection took, and how many different wallets collected. Nothing from
+     * Clainova's database. Collections through MsgCrossVMCall were hybrid-signed
+     * with ML-DSA-87 (QoreChain refuses that message otherwise).
+     */
+    async stats() {
+      await fresh();
+      const rows = [...index.values()].filter((r) => r.funded);
+      const collected = rows.filter((r) => r.collected);
+      const waits = collected
+        .map((r) => (r.collected.time && r.funded.time ? r.collected.time - r.funded.time : null))
+        .filter((x) => x !== null && x >= 0)
+        .sort((a, b) => a - b);
+      const median = waits.length ? (waits.length % 2 ? waits[(waits.length - 1) / 2] : (waits[waits.length / 2 - 1] + waits[waits.length / 2]) / 2) : null;
+      const native = (f) => /^[0-9A-F]{64}$/.test(f?.hash || "");
+      const lists = new Map(rows.filter((r) => r.funded.list).map((r) => [r.funded.hash, r.funded.list]));
+      return {
+        escrow: getAddress(escrowAddress),
+        at: refreshed,
+        funded: rows.length,
+        collected: collected.length,
+        refunded: rows.filter((r) => r.refunded).length,
+        open: rows.filter((r) => !r.collected && !r.refunded).length,
+        senders: new Set(rows.map((r) => r.funded.by)).size,
+        collectors: new Set(collected.map((r) => r.collected.by).filter(Boolean)).size,
+        medianSecondsToCollect: median,
+        fastestSecondsToCollect: waits[0] ?? null,
+        collectedPostQuantum: collected.filter((r) => native(r.collected)).length,
+        lists: lists.size,
+        listsFixedOnChain: [...lists.values()].filter((l) => l.matches).length,
+      };
+    },
     /** Every payment `sender` funded on this escrow, newest first, with totals per asset. */
     async ledger(sender) {
       const who = getAddress(sender);
