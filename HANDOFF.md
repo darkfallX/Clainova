@@ -107,15 +107,14 @@ After a ChatGPT review, the builder chose to add four things **on top of** the c
   - `stats()` in `server/payout.mjs` (funded, collected, refunded, open, senders, collectors, median and fastest time to collect, collections signed post-quantum, lists);
   - the `GET /api/stats` route in `server/start.mjs`;
   - a "Checked now" row on `/judges` ("How people actually collect, measured from the chain"). A separate `/stats` page was not built; the judges row is where judges look.
-- [ ] B live: after the push, open `/api/stats` and `/judges` and check the numbers are sane (e.g. collected ≤ funded, median in minutes). There is no unit test for `stats()` yet: mocking the rpc Contract is fiddly. Add one if time allows.
+- [x] B live (1 Dec, 19:20 UTC): `/api/stats` answered 36 funded, 27 collected, median 27 s, 27 post-quantum. Still to check: the `/judges` row renders. Original note: after the push, open `/api/stats` and `/judges` and check the numbers are sane (e.g. collected ≤ funded, median in minutes). There is no unit test for `stats()` yet: mocking the rpc Contract is fiddly. Add one if time allows.
 - [x] C check (1 Dec 20:05 UTC): `api-testnet.qore.host` and `evm-testnet.qore.host` both answer `Access-Control-Allow-Origin: *`, so a page on GitHub Pages can broadcast directly. Fees come from the wallet's own QOR (the AMM fee swap or the sponsor's earlier top-up), not from our server. **So C is feasible.**
-- [ ] C build: a static exit page that reuses `web/native.js` (`signedCalls`, the `crossVmMsg` builders) and `web/escrow5.js`, but broadcasts to Diana's REST itself instead of our `/api/native` relay. It should:
-  - restore from the `QRC1-…` recovery code (see how the receipt makes it in `web/wallet.js`);
-  - show the balance and payments;
-  - send;
-  - refund an expired payment.
-
-  Host it on GitHub Pages; the builder must turn on Pages in the repo settings.
+- [x] C build (1 Dec, 20:25 UTC):
+  - files: `web/exit.js`, `web/exit.html`, `scripts/build-exit.mjs` (builds into `docs/exit/`), `docs/.nojekyll`, and `tests/exit.test.mjs`;
+  - checked in the browser pane from another origin: it opens an encrypted backup, reads fUSD and QOR from Diana, finds the funded payments, and says read-only when the wallet has no QOR. The Diana reads also ran from Node against the demo organiser.
+  - **Not tested live:** sending and refunding from the exit page. They need a wallet with test QOR, and the builder must agree to a test transfer. The signing code is the app's own; only the broadcast shim (`dianaApi`) is new.
+  - **Limit:** the payments search reads the wallet's last 100 transactions.
+- [ ] C publish: the builder turns on GitHub Pages (repo Settings → Pages → Deploy from a branch → main, /docs). The URL is then https://darkfallx.github.io/Clainova/exit/. Check it loads there, then link it from `/judges`, the README and the receipt.
 - [ ] README and festival wording, `docs/WALKTHROUGH.md` steps for A, B and C
 - [ ] Video plus about 20 s for A (builder approves before it goes public)
 - [ ] mode-win on the public link, then the builder submits
