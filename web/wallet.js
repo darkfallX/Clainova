@@ -620,8 +620,10 @@ const EVM_GAS = { claim: 600000n, claimV4: 1300000n, claimV5: 1900000n, fund: 15
           { to: cfg.token, data: tokenCalls.encodeFunctionData("approve", [cfg.contract, allowance + total]) },
           { to: cfg.contract, data: v5 ? fundManyDataV5(rows) : escrowV4.encodeFunctionData("fundMany", [rows.map((r) => [r.salt, r.amount, r.expiry, r.secretCommit])]) },
         ],
-        // Measured: approve and fundMany for 3, with a conversion, used 1,066,430.
-        500000n + 120000n * BigInt(rows.length),
+        // Measured: V4 approve and fundMany for 3, with a conversion, used 1,066,430.
+        // V5 stores more per payment (asset, stream, phone commitment): 6 ran out
+        // of gas at 1,715,779 on Diana (07F28987…), so V5 gets its own allowance.
+        v5 ? 700000n + 300000n * BigInt(rows.length) : 500000n + 120000n * BigInt(rows.length),
         conversion,
         true,
         [],
