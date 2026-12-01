@@ -1694,12 +1694,15 @@ const REPO = "https://github.com/darkfallX/Clainova";
 async function judges() {
   const intro = title("For judges.", "Every claim Clainova makes, what backs it, and how to check it yourself. “Checked now” is read from Diana or this server as the page loads; “On file” is a record in the repository with the command that rebuilds it.");
   main(intro + '<p class="helper">Reading the answers…</p>', "judges");
-  const [health, watch, bait, facts] = await Promise.all([
+  const [health, watch, bait, facts, stats] = await Promise.all([
     api("/api/health").catch(() => null),
     api("/api/watch").catch(() => null),
     api("/api/bait").catch(() => null),
     api("/api/judges").catch(() => null),
+    api("/api/stats").catch(() => null),
   ]);
+  const st = stats;
+  const mins = (s) => (s == null ? "" : s < 90 ? Math.round(s) + " seconds" : s < 5400 ? Math.round(s / 60) + " minutes" : Math.round(s / 3600) + " hours");
   const rv = facts?.reverify,
     cosigner = facts?.cosigner;
   const w = watch?.checks?.[0],
@@ -1743,6 +1746,15 @@ async function judges() {
       "<code>node scripts/reverify.mjs</code> · runs daily in " + link(REPO + "/actions/workflows/reverify.yml", "GitHub Actions", true)),
     row("Six QCAI audits, every finding answered.", false, "65, 85, 75, 75 and 72 out of 100 for the escrow from v1 to V5, and 75 for the Vault, with the fix or the reason for each finding.", link(REPO + "/blob/main/docs/AUDIT.md", "docs/AUDIT.md", true)),
     row("Tested as if money depends on it.", false, "298 Hardhat contract tests with real ML-DSA-87 signatures; 107 deliberately broken contracts all fail them; Foundry fuzz and invariant tests; SMTChecker and Halmos proofs.", link(REPO + "/blob/main/docs/TECHNICAL.md#validate", "How to run them", true)),
+    row("How people actually collect, measured from the chain.", !!st,
+      st
+        ? "On the live V5 escrow: " + st.funded + " payments funded by " + st.senders + " account" + (st.senders === 1 ? "" : "s") + "; " + st.collected + " collected (" + (st.funded ? Math.round((100 * st.collected) / st.funded) : 0) + "%) by " + st.collectors + " different wallet" + (st.collectors === 1 ? "" : "s") + ", " + st.refunded + " refunded, " + st.open + " still open. " +
+          (st.medianSecondsToCollect != null ? "Median time from funding to collection: " + mins(st.medianSecondsToCollect) + ". " : "") +
+          st.collectedPostQuantum + " of the " + st.collected + " collections were hybrid ML-DSA-87 transactions. " +
+          (st.lists ? st.lists + " bulk list" + (st.lists === 1 ? "" : "s") + ", " + st.listsFixedOnChain + " fixed on chain by a signed fingerprint. " : "") +
+          "Most of these are test runs and judges trying the demo, not real users."
+        : "Counts of payments funded, collected and refunded, read from Diana.",
+      link("/api/stats", "The numbers as JSON") + " · " + link(REPO + "/blob/main/server/payout.mjs", "how they are counted", true)),
     row("Real people used it, and the numbers are honest.", false, "An outside test with real SMS on real phones; who collected and who did not is rebuilt from Diana alone.", link("/pilot", "The outside test")),
   ];
   main(
