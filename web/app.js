@@ -1965,9 +1965,17 @@ async function payoutProof() {
     const r = await lib.checkOnDiana(plain, ledgerData.escrow, page, wallet.current.address);
     const box = el("#auditorBox");
     box.hidden = false;
+    const cov = lib.coverage(r.items, rows.map((p) => p.id));
+    const byId = new Map(rows.map((p) => [p.id.toLowerCase(), p]));
     box.innerHTML =
-      "<h3>" + (r.ok ? "The proof holds" : "The proof does not hold") + "</h3>" +
+      "<h3>" + (r.ok ? (cov.complete ? "The proof holds" : "The proof holds for " + cov.revealed + " of " + cov.total + " payments") : "The proof does not hold") + "</h3>" +
       '<ol class="notes">' +
+      "<li><strong>" + (cov.complete ? '<span class="pq-ok">Covers every payment</span>' : '<span class="pq-bad">' + cov.missing.length + " left out</span>") + "</strong><span>" +
+      (cov.complete
+        ? "It reveals the number of all " + cov.total + " payment" + (cov.total === 1 ? "" : "s") + " " + esc(short(page)) + " funded, as Diana lists them."
+        : "Diana lists " + cov.total + " payments funded by " + esc(short(page)) + "; this proof reveals " + cov.revealed + ". Not included: " +
+          cov.missing.map((id) => { const p = byId.get(id); return esc(id.slice(2, 10).toUpperCase()) + (p ? " (" + esc(amount(p)) + ", " + esc(states[p.state] || p.state) + ")" : ""); }).join(", ") + ".") +
+      "</span></li>" +
       "<li><strong>" + (r.signed ? '<span class="pq-ok">Signed by the funding account</span>' : '<span class="pq-bad">Signature refused</span>') + "</strong><span>" +
       (r.signed
         ? "QoreChain’s pqcVerify (0x0a01) accepted the ML-DSA-87 signature under the key pqcKeyStatus (0x0a02) reports for " + esc(short(r.statement.sender)) + ", signed " + esc(date(r.statement.at)) + "."
