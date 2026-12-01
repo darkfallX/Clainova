@@ -83,7 +83,14 @@ Do this in the same browser you used for step 1, after collecting.
 3. **https://clainova-cosigner.onrender.com/log**: every attestation the second verifier key signed, on its own host.
 4. **https://github.com/darkfallX/Clainova/blob/attack-log/attacks.jsonl**: every attack round, kept on its own branch.
 
-## 6. Check it from a terminal (optional, 3 minutes)
+## 6. A list fixed on chain, and a wallet that works without us (5 minutes)
+
+1. Open **https://clainova.onrender.com/proof/0x22f811155496ea77a76af8c4fd2d67d46eaf7fb7**. *You should see:* "Lists paid in one transaction", 6 people, with **List fixed on chain**. The live server recomputed the list's fingerprint from that transaction's own deposits and compared it with the memo the transaction signed.
+2. On any payout proof, an auditor whose proof reveals fewer payments than the account funded sees **"The proof holds for N of M payments"**, with the ones left out named.
+3. **https://clainova.onrender.com/api/stats**: payments funded, collected, refunded and open, the median time to collect, and how many collections were post-quantum, all read from Diana.
+4. **The exit page**, https://darkfallx.github.io/Clainova/exit/: on the receipt from step 1, **Save encrypted backup**, then open that file here with its password (and recovery code, if you made one). *You should see:* the wallet's balances and every payment it funded, read straight from Diana. With a little test QOR it can send, and refund a payment nobody collected before it expired, without Clainova's server.
+
+## 7. Check it from a terminal (optional, 3 minutes)
 
 ```sh
 git clone https://github.com/darkfallX/Clainova && cd Clainova && npm ci
