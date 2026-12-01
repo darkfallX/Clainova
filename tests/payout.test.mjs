@@ -195,3 +195,11 @@ test("a sign-in cookie expires after an hour and can't be forged", async () => {
   advance(3601);
   assert.equal(s.who(token), null);
 });
+
+test("coverage names the payments a proof leaves out", async () => {
+  const { coverage } = await import("../web/payout-proof.js");
+  const a = "0x" + "a".repeat(64), b = "0x" + "B".repeat(64), c = "0x" + "c".repeat(64);
+  assert.deepEqual(coverage([{ id: a }, { id: b.toLowerCase() }], [a, b, c]), { revealed: 2, total: 3, missing: [c], complete: false });
+  assert.equal(coverage([{ id: a }], [a, a]).complete, true);
+  assert.deepEqual(coverage([], []), { revealed: 0, total: 0, missing: [], complete: true });
+});
