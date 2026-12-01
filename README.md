@@ -149,7 +149,7 @@ Why three weren't collected, honestly: we don't know for each person. One cause 
 ## What the public demo leaves out
 
 - **Other assets and streams.** The demo organiser only holds faucet fUSD, so the public demo pays fUSD all at once. fETH collected as fUSD, a native QOR stream and a Vault payout ran on Diana with the real server on 30 November ([every transaction](submission/diana-deployment-v5.json)).
-- **Real messages.** The demo shows the code on the page. WhatsApp, Telegram and email delivery are built and tested against the providers' request shapes, but need their tokens and have not carried a real invitation.
+- **Messages other than SMS.** In the demo you can keep a sample number and see the code on the page, or type your own number and get the real invitation and code by text from the organiser's phone (one per browser, 20 a day). WhatsApp, Telegram and email delivery are built and tested against the providers' request shapes, but need their tokens and have not carried a real invitation.
 - **The SIM-swap check** needs a mobile network's API account.
 - **Hausa and Yoruba** translations are machine-assisted and still need a native speaker.
 
