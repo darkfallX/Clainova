@@ -591,7 +591,11 @@ async function counter() {
         if (!local) {
           const drafts = rows.filter((r) => r.state === "draft");
           if (drafts.length) {
-            const tx = await wallet.fundMany(drafts, el("#convert")?.checked);
+            // The list itself goes on chain: its fingerprint, in the signed memo of
+            // the same transaction that funds it.
+            const [{ listMemo }, { deposit, FUSD }] = await Promise.all([import("./payout-proof.js"), import("./escrow5.js")]);
+            const memo = drafts.every((r) => r.phoneCommit) ? listMemo(drafts[0].asset || FUSD, drafts.map(deposit)) : "";
+            const tx = await wallet.fundMany(drafts, el("#convert")?.checked, memo);
             for (const r of drafts) await api("/api/payments/" + r.id + "/evidence", { kind: "funding", hash: tx.hash });
           }
           for (const [i, r] of rows.entries()) {
@@ -1928,9 +1932,32 @@ async function payoutProof() {
         "</p></div>",
     )
     .join("");
+  // Bulk payouts: each list's fingerprint, recomputed from the funding
+  // transaction's own deposits, against the memo that transaction signed.
+  const groups = new Map();
+  for (const p of rows) if (p.funded?.list) (groups.get(p.funded.hash) || groups.set(p.funded.hash, []).get(p.funded.hash)).push(p);
+  const lists = groups.size
+    ? '<h3 class="proof-lists-title">Lists paid in one transaction</h3><div class="log">' +
+      [...groups.values()]
+        .map((ps) => {
+          const l = ps[0].funded.list;
+          const n = (s) => ps.filter((p) => p.state === s).length;
+          return '<div class="entry proof-entry"><div><strong>' + l.count + " people · " + esc(String(+ps.reduce((t, p) => t + Number(p.amount), 0).toFixed(6))) + " test " + esc(ps[0].symbol) + "</strong>" +
+            '<span class="status ' + (l.matches ? statusClass("Collected") : statusClass("")) + '">' + (l.matches ? "List fixed on chain" : "No list memo") + "</span></div><p>" +
+            "Funded together " + esc(when(ps[0].funded)) + " · " + txLink(ps[0].funded, "transaction") +
+            "<br>" + n("collected") + " collected · " + n("open") + " open · " + n("refunded") + " refunded" + (ps.length < l.count ? " · " + (l.count - ps.length) + " not shown" : "") +
+            '<br><span class="code">Fingerprint ' + esc(l.fingerprint.slice(0, 10) + "…" + l.fingerprint.slice(-6)) + "</span>" +
+            '<span class="helper">' + (l.matches
+              ? "Recomputed from this transaction’s own deposits, including each salted phone commitment, and equal to the memo it carries. The memo is inside the bytes QoreChain checked the funder’s ML-DSA-87 signature over, so the list and the money are one signed record."
+              : "This transaction’s memo carries no matching fingerprint, so only the payments themselves are on record.") + "</span></p></div>";
+        })
+        .join("") +
+      "</div>"
+    : "";
   main(
     title("Payout proof.", "Every payment " + esc(short(page)) + " funded with Clainova, as QoreChain’s Diana testnet records it. Phone numbers stay hidden: each payment carries only a salted commitment to one.") +
       (tiles ? '<div class="stats proof-stats">' + tiles + "</div>" : "") +
+      lists +
       '<div class="log">' + (list || '<p class="empty">This account has funded no payment on the V5 escrow.</p>') + "</div>" +
       '<p class="formnote">This page reads only Diana: each line is <span class="code">payments(id)</span> on ClainovaClaimsV5 at ' + esc(short(ledgerData.escrow)) + ", found from the account’s own transactions. Clainova’s database is not used, so it shows the same after a restart.</p>" +
       '<section class="step" id="auditorBox"' + (sealed ? "" : " hidden") + '><h3>A sealed proof for you</h3><p class="helper">Someone sealed a payout proof to a wallet’s ML-KEM-1024 key. If it is yours, unlock it here: your browser opens it and checks every line on Diana itself.</p>' + action("openProof", "Open and check it", true) + "</section>" +
