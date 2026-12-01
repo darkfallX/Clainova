@@ -79,7 +79,7 @@ async function fundedBy(address) {
   for (const id of ids) {
     const p = await reads.payments(id);
     if (getAddress(p.sender) !== getAddress(address)) continue;
-    rows.push({ id, state: STATES[Number(p.state)] || "?", expiry: Number(p.expiry), amount: fromChain(p.asset, p.amount), symbol: symbolOf(p.asset), refundable: Number(p.state) === 1 && Number(p.expiry) <= Date.now() / 1000 });
+    rows.push({ id, state: STATES[Number(p.state)] || "?", expiry: Number(p.expiry), amount: formatUnits(fromChain(p.asset, p.amount), 6).replace(/\.0$/, ""), symbol: symbolOf(p.asset), refundable: Number(p.state) === 1 && Number(p.expiry) <= Date.now() / 1000 });
   }
   return rows;
 }
