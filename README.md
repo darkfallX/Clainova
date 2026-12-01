@@ -4,7 +4,9 @@
 
 ![Clainova: pay by phone](submission/cover.png)
 
-**Pay anyone by their phone number, even if they have never owned a crypto wallet.** They get a text, prove the phone is theirs with a code, and collect into a wallet Clainova makes for them on the spot: one that QoreChain protects with a post-quantum key from its very first transaction.
+**Pay anyone by phone, and prove where every payment went.**
+
+Send money to a phone number, even if its owner has never had a crypto wallet. They get a text, prove the phone is theirs with a code, and collect into a wallet Clainova makes for them on the spot, protected by a post-quantum key from its first transaction. Pay one person or a whole list in one transaction. Then show an auditor exactly which number each payment went to, and what you left out, without publishing a single number. If Clainova disappears, every wallet still works without it.
 
 Built for QoreChain's *Build Before Q-Day* festival, Post-Quantum dApp category. Everything runs on QoreChain's Diana testnet with test money.
 
@@ -14,6 +16,8 @@ Built for QoreChain's *Build Before Q-Day* festival, Post-Quantum dApp category.
 | **Every claim and how to check it** | [clainova.onrender.com/judges](https://clainova.onrender.com/judges) |
 | **Test every feature yourself** | [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md), step by step, with what you should see |
 | **Demo video** | [2-minute MP4](https://github.com/darkfallX/Clainova/releases/download/demo-video/clainova-demo.mp4) |
+| **Onboarding numbers, live from the chain** | [/api/stats](https://clainova.onrender.com/api/stats): payments funded, collected, median time to collect (about 30 seconds), and how many were post-quantum |
+| **Works without us** | [The exit page](https://darkfallx.github.io/Clainova/exit/), hosted on GitHub Pages: open your wallet, send, and take back expired payments, straight to Diana |
 | **Re-check everything from a terminal** | `node scripts/reverify.mjs`: 150 checks against Diana, read-only, no keys ([last result](submission/reverify.json)) |
 | **Live contract** | ClainovaClaimsV5, `0x75f547c3997A4E0Ae4c84BcaC8bC31eA50E72CAc` on Diana (EVM chain 9800) |
 
@@ -27,7 +31,7 @@ Paying someone in crypto today assumes they already have a wallet and can read a
 |---|---|
 | 20 December 2025: someone copied a lookalike address from their history and lost [49,999,950 USDT](https://finance.yahoo.com/news/crypto-user-loses-50-million-174321722.html). | **Reduced.** The payer pays a phone number and never handles an address, so there is nothing to copy. It doesn't help later, when the recipient pastes an address to send onwards. |
 | July 2022 to June 2024: Carnegie Mellon counted about 270 million address-poisoning attempts and at least [$83.8 million lost](https://cylab.cmu.edu/news/2026/01/07-blockchain-address-poisoning.html) on Ethereum and BNB Smart Chain. | **Reduced**, for the same first payment. |
-| September 2026: Nigeria's Auditor-General reported that the National Cash Transfer Office could not show that ₦33.75 billion paid electronically in 2023 reached its 3.29 million households; the office disputes it ([allAfrica](https://allafrica.com/stories/202610160003.html)). | **Reduced.** [Payout proof](#what-is-new-here) lets a payer show an auditor, payment by payment, which number collected, without publishing numbers. It cannot show that the person behind a number was eligible. |
+| September 2026: Nigeria's Auditor-General reported that the National Cash Transfer Office could not show that ₦33.75 billion paid electronically in 2023 reached its 3.29 million households; the office disputes it ([allAfrica](https://allafrica.com/stories/202610160003.html)). | **Reduced.** A list paid through Clainova is fixed on chain by a signed fingerprint, and [payout proof](#what-is-new-here) lets the payer show an auditor which number each payment was for, which were collected, and which the proof leaves out, without publishing numbers. It cannot show that the person behind a number was eligible. |
 | March 2026: Nigeria's regulator called recycled and swapped numbers a significant route for [fraud and identity theft](https://nairametrics.com/2026/03/27/ncc-to-introduce-platform-to-curb-sim-related-fraud/). FBI IC3 counted $17.4 million in US SIM-swap losses in 2025 ([summary](https://www.efani.com/blog/sim-swap-fraud-statistics-2026)). | **Exposed to it, partly mitigated.** Whoever holds the SIM gets the code. A server with a mobile network's SIM-swap check refuses codes to a SIM changed in the last week; payments also expire and can only go back to the sender. |
 
 ## How one payment works
@@ -113,12 +117,18 @@ Unclaimed money can only go back to the sender after expiry.
 
 **4. Proving a payout without publishing anyone's number.** Each payment stores only a salted commitment to its phone number. At [/proof/&lt;account&gt;](https://clainova.onrender.com/proof/0x2F3AF6B4BAccf904Ea23F2600f8f1E10b221F6Ec) anyone sees what an account paid, read from Diana alone. The account can sign in with QoreChain (both keys), sign the numbers with its ML-DSA-87 key and seal them with ML-KEM-1024 to one auditor's registered key. The proof travels after the `#` in a link, which browsers never send to a server. The auditor's browser checks the signature with `pqcVerify`, each commitment, and who funded each payment, on Diana.
 
+**5. Paying a list, fixed on chain.** An organiser pastes a list and funds everyone in one hybrid-signed transaction. That transaction's memo carries a fingerprint of the whole list: every amount, expiry and salted phone commitment. The memo is inside the bytes QoreChain checks the ML-DSA-87 signature over, so the list and the money are one signed record, and anyone can recompute the fingerprint from the transaction itself. The payout-proof page marks each list "fixed on chain", and an auditor sees "this proof covers 8 of 10 payments", with the two it leaves out named. An organiser can choose what to reveal, but not hide that they chose.
+
+**6. It keeps working if we don't.** Keys live in the user's browser, every record is rebuilt from Diana, and unclaimed money can only return to its sender. The [exit page](https://darkfallx.github.io/Clainova/exit/) runs on GitHub Pages, not on our host. It opens a wallet from its backup file (and recovery code), shows its balances and payments, sends, and refunds expired payments, all straight to Diana with the wallet's own QOR for fees.
+
 ## Proof you can check
 
 | Claim | Evidence | Check it |
 |---|---|---|
 | It works end to end, in public | The judge path passed on the public link on 30 November at desktop and phone width: send 11 to 17 s, collect 11 to 14 s, spend confirmed, every live check right, 0 accessibility faults | [/try](https://clainova.onrender.com/try) |
 | It works for people who had nothing | 25 November: 5 new wallets paid through Clainova all spent the money; 5 paid the same token directly could not (`account has no PQC key`). 11 of 11 attacks refused | [submission/live-check.json](submission/live-check.json), `scripts/live-check.mjs` |
+| A paid list is fixed on chain | 1 December: 6 people paid in one transaction ([87ABA1D6…](https://api-testnet.qore.host/cosmos/tx/v1beta1/txs/87ABA1D615CA9CEFF4BB2476A526909A5E6CF33ABC9B4AF3CDA8792BD0CD02AC)), memo `clainova-list:v1:0xcde5…d950`; the live server recomputed the fingerprint from the transaction's deposits and it matches | [/proof page](https://clainova.onrender.com/proof/0x22f811155496ea77a76af8c4fd2d67d46eaf7fb7) |
+| A wallet works without Clainova | 1 December: the exit page, served apart from Clainova, opened a wallet from its backup and sent 0.05 test fUSD in a hybrid-signed transaction straight to Diana ([A2392A84…](https://api-testnet.qore.host/cosmos/tx/v1beta1/txs/A2392A8475768756805A66482399A3B666507A6905642B6B69C719CA364C9511)) | [exit page](https://darkfallx.github.io/Clainova/exit/) |
 | Every recorded transaction is real | 103 transactions re-read on Diana; 53 of the 61 native ones are ML-DSA-87 hybrid-signed (the rest register keys, which is classical by design) | `node scripts/reverify.mjs` |
 | The deployed code is this code | Every deployed contract equals a fresh build of its source in this repository | `node scripts/reverify.mjs` |
 | `pqcVerify` behaves as FIPS 204 says | 14 valid and broken ML-DSA-87 cases answered as the reference library answers them | `node scripts/reverify.mjs` |
@@ -133,6 +143,8 @@ On 28 November 2026 the builder sent test payments to friends' real phone number
 | Invitations sent | Collected | Time to collect | Not collected |
 |---|---|---|---|
 | 5 (1 test fUSD each) | 2, both into brand-new wallets | 4 min 25 s, and 1 h 13 min | 3, still locked; only the sender can take them back |
+
+On 1 December, six more invitations went by real SMS to six Nigerian numbers from the public demo. Whether each was collected is counted live, from the chain, at [/api/stats](https://clainova.onrender.com/api/stats).
 
 Why three weren't collected, honestly: we don't know for each person. One cause we found the same day: our free host slept when nobody visited, and waking wiped invitations nobody had opened. The server has kept itself awake since. A lost invitation never loses money: it stays locked until the sender takes it back. Earlier, on 26 November, an invitation and its code reached a handset on a Nigerian network as ordinary SMS, and a new wallet on that phone collected 2 test fUSD and paid its own gas.
 
