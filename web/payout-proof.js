@@ -88,6 +88,18 @@ export function readBundle(text) {
 export const statementBytes = (statement) => toUtf8Bytes(statement);
 
 /**
+ * Which of the account's funded payments a proof leaves out. `funded` is every
+ * payment id the account funded, as read from Diana; `items` the proof's lines.
+ * An organiser can choose what to reveal, but not hide that they chose.
+ */
+export function coverage(items, funded) {
+  const shown = new Set(items.map((x) => x.id.toLowerCase()));
+  const all = [...new Set(funded.map((id) => id.toLowerCase()))];
+  const missing = all.filter((id) => !shown.has(id));
+  return { revealed: all.length - missing.length, total: all.length, missing, complete: missing.length === 0 };
+}
+
+/**
  * Checks a reveal against what Diana says. `chain` supplies the reads:
  *   keyStatus(address) -> { active, algorithm, key, proven }   (pqcKeyStatus, 0x0a02)
  *   pqcVerify(key, signature, message) -> boolean              (0x0a01)
