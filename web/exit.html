@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clainova exit page</title>
+<meta name="description" content="Open a Clainova wallet without Clainova: straight to QoreChain's Diana testnet.">
+<style>
+  :root { --ink: #10131c; --soft: #5b6273; --line: #e4e6ec; --bg: #fafaf8; --card: #fff; --accent: #f07a3f; --ok: #127a4a; --bad: #b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #eef0f5; --soft: #a3a9b8; --line: #2a2f3b; --bg: #0e1118; --card: #151923; --ok: #4ccf8f; --bad: #ff8a80; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 40px 16px 64px; }
+  .eyebrow { color: var(--accent); font-size: 12px; letter-spacing: .18em; text-transform: uppercase; font-weight: 600; }
+  h1 { font-size: 34px; line-height: 1.1; margin: 8px 0 12px; letter-spacing: -.02em; }
+  p { color: var(--soft); margin: 0 0 12px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-top: 20px; }
+  h2 { font-size: 18px; margin: 0 0 12px; }
+  label { display: block; font-weight: 600; font-size: 14px; margin: 14px 0 6px; }
+  input { width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--ink); font: inherit; }
+  button { margin-top: 16px; padding: 11px 18px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: wait; }
+  li button { margin: 0; padding: 7px 12px; font-size: 14px; }
+  .code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; word-break: break-all; color: var(--ink); }
+  #balances { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
+  #balances div { border: 1px solid var(--line); border-radius: 10px; padding: 12px; color: var(--soft); font-size: 14px; }
+  #balances strong { display: block; font-size: 22px; color: var(--ink); }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 15px; }
+  .status { margin-top: 20px; min-height: 24px; color: var(--ok); font-size: 14px; word-break: break-word; }
+  .bad, .status.bad { color: var(--bad); }
+  footer { margin-top: 28px; font-size: 13px; color: var(--soft); }
+  a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Clainova exit page</div>
+  <h1>Your wallet, without Clainova.</h1>
+  <p>This page is hosted apart from Clainova and talks only to QoreChain’s Diana testnet. If Clainova’s site is gone, you can still open your wallet here, see what it holds, send it on, and take back any payment nobody collected before it expired.</p>
+  <p>Your backup is opened in this browser. Nothing is sent anywhere except signed transactions to Diana.</p>
+
+  <section id="openForm">
+    <h2>Open your wallet</h2>
+    <form>
+      <label for="backup">Your Clainova backup file</label>
+      <input id="backup" type="file" accept=".json,application/json">
+      <label for="password">Its password</label>
+      <input id="password" type="password" autocomplete="current-password" minlength="10" required>
+      <label for="code">Recovery code (only if you made one)</label>
+      <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="QRC1-…">
+      <button>Open wallet</button>
+    </form>
+  </section>
+
+  <section id="wallet" hidden>
+    <h2>This wallet</h2>
+    <p class="code" id="addr"></p>
+    <p class="code" id="qorAddr"></p>
+    <div id="balances"></div>
+    <h2>Send test fUSD</h2>
+    <form id="sendForm">
+      <label for="to">To (0x address)</label>
+      <input id="to" autocomplete="off" spellcheck="false" placeholder="0x…">
+      <label for="amount">Amount</label>
+      <input id="amount" inputmode="decimal" placeholder="1">
+      <button>Send</button>
+    </form>
+    <h2 style="margin-top:24px">Payments this wallet funded</h2>
+    <ul id="payments"></ul>
+  </section>
+
+  <div class="status" id="status" role="status" aria-live="polite"></div>
+  <footer>Signed with ML-DSA-87 and secp256k1 together, as every Clainova transaction is. Source: <a href="https://github.com/darkfallX/Clainova/blob/main/web/exit.js">web/exit.js</a>.</footer>
+</main>
+<script type="module" src="exit.js"></script>
+</body>
+</html>
