@@ -593,7 +593,8 @@ async function counter() {
           if (drafts.length) {
             // The list itself goes on chain: its fingerprint, in the signed memo of
             // the same transaction that funds it.
-            const [{ listMemo }, { deposit, FUSD }] = await Promise.all([import("./payout-proof.js"), import("./escrow5.js")]);
+            // Through payout.js: the server serves only known chunk names.
+            const { listMemo, deposit, FUSD } = await import("./payout.js");
             const memo = drafts.every((r) => r.phoneCommit) ? listMemo(drafts[0].asset || FUSD, drafts.map(deposit)) : "";
             const tx = await wallet.fundMany(drafts, el("#convert")?.checked, memo);
             for (const r of drafts) await api("/api/payments/" + r.id + "/evidence", { kind: "funding", hash: tx.hash });
