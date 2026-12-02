@@ -15,7 +15,7 @@ Built for QoreChain's *Build Before Q-Day* festival, Post-Quantum dApp category.
 | **Try it, 2 minutes, nothing to install** | [clainova.onrender.com/try](https://clainova.onrender.com/try): send a payment, then collect it as the recipient |
 | **Every claim and how to check it** | [clainova.onrender.com/judges](https://clainova.onrender.com/judges) |
 | **Test every feature yourself** | [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md), step by step, with what you should see |
-| **Demo video** | [2½-minute MP4](https://github.com/darkfallX/Clainova/releases/download/demo-video/clainova-demo.mp4) |
+| **Demo video, 2½ minutes** | [Watch on YouTube](https://youtu.be/5xwjEs0gIUk) · [MP4](https://github.com/darkfallX/Clainova/releases/download/demo-video/clainova-demo.mp4) |
 | **Onboarding numbers, live from the chain** | [/api/stats](https://clainova.onrender.com/api/stats): payments funded, collected, median time to collect (about 30 seconds), and how many were post-quantum |
 | **Works without us** | [The exit page](https://darkfallx.github.io/Clainova/exit/), hosted on GitHub Pages: open your wallet, send, and take back expired payments, straight to Diana |
 | **Re-check everything from a terminal** | `node scripts/reverify.mjs`: 150 checks against Diana, read-only, no keys ([last result](submission/reverify.json)) |
@@ -109,7 +109,7 @@ Unclaimed money can only go back to the sender after expiry.
 
 ## What is new here
 
-**1. Paying a person, not an address.** The payer needs only a phone number, and after funding they never have to act again: the recipient collects whenever they choose. The closest project on QoreChain, [Pocket Drop](https://github.com/mohamedwael201193/pocket-drop), pays by link, and in its default mode the money moves only after the recipient reads four words of their key back to the sender. Clainova trades that second step for the phone number, and the phone number is its weak point (above).
+**1. Paying a person, not an address.** The payer needs only a phone number, and acts exactly once. After funding there is no address to check, no confirmation to give, and no waiting for the recipient to get set up: they collect whenever they choose, with a code sent to that number, into a wallet that is post-quantum from its first transaction. The phone number is also the weak point, and we say so above.
 
 **2. Two verifier keys, one of them reading the chain before it signs.** Not two signatures from one server, but a second service that refuses requests Diana doesn't support.
 
