@@ -16,6 +16,14 @@
 | 6 | Info | Verification | A code has 5 attempts, and each invitation can request 5 codes an hour, so at most 25 guesses an hour against 10⁶ codes. Comparisons are constant-time over hashes. | No action. |
 | 7 | Info | HTTP | The service sends a strict CSP, `no-store`, `no-referrer`, `nosniff` and `DENY` framing. Every POST must carry the exact origin and JSON. Organiser cookies are HttpOnly, SameSite=Strict and Secure on testnet. Bodies are capped at 24 kB. | No action. |
 
+## Note, 2 December 2026: `redirect` in ClainovaClaimsV5
+
+Found in an outside AI review and confirmed in the code. It is not fixed in the deployed contract.
+
+| Severity | Area | Finding | Status |
+|---|---|---|---|
+| Low | `ClainovaClaimsV5.redirect` | After a payment is collected, `redirect(id, payTo)` changes where the rest of a streamed payment goes. It checks only that `msg.sender` is the recipient. Unlike `claim`, it does not check a fresh ML-DSA-87 signature by the recipient's key. | **Accepted, documented.** To call it, a thief needs the recipient's classical key **and** a way onto the EVM lane as that account. QoreChain refuses EVM transactions from an account with a registered key unless a window opened with its ML-DSA-87 signature is live, or the call comes as a hybrid-signed `MsgCrossVMCall`. Clainova's own wallets never open a window; QoreX opens a one-transaction window for one call. So the gap is open only while the recipient has a window live that allows the escrow, for example one opened for another app with no target limit. Lump-sum payments pay out in full at collection, so only streamed payments are affected. A fix needs a new contract and audit: `redirect` would check `pqcVerify` over a message naming the payment, the new address and a deadline, as `claim` does. |
+
 ## Update, 25 November 2026
 
 Claude Code's notes on its own changes. This is not an independent review.
