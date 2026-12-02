@@ -116,5 +116,5 @@ After a ChatGPT review, the builder chose to add four things **on top of** the c
   - **Limit:** the payments search reads the wallet's last 100 transactions.
 - [x] C live (1 Dec, 21:25 UTC): GitHub Pages is on; the exit page sent 0.05 fUSD (tx A2392A84…). Original note: the builder turns on GitHub Pages (repo Settings → Pages → Deploy from a branch → main, /docs). The URL is then https://darkfallx.github.io/Clainova/exit/. Check it loads there, then link it from `/judges`, the README and the receipt.
 - [x] README, WALKTHROUGH step 6, and the GitHub description and topics (1 Dec, 21:35 UTC). Still to do: festival page wording. Original note: README and festival wording, `docs/WALKTHROUGH.md` steps for A, B and C
-- [ ] Video plus about 20 s for A (builder approves before it goes public)
+- [x] Public video replaced (2:32): YouTube https://youtu.be/5xwjEs0gIUk; X submission post https://x.com/Darkfall_x/status/2128006344183521400. Pocket Drop mentions removed from README and docs (2 Dec). Original note: Video plus about 20 s for A (builder approves before it goes public)
 - [ ] mode-win on the public link, then the builder submits
