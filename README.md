@@ -167,13 +167,6 @@ Why three weren't collected, honestly: we don't know for each person. One cause 
 | Test tokens | fUSD `0x97143B771D34ddb9130b807b135Ae675A5a963CA`, fBTC `0x4604e7E45b2ecdbfbDc157103f5B2b62cb16451A`, fETH `0x02292293c13880a26242690eb70a0e42B8E91c28` |
 | Our accounts | Deployer and sponsor `qor19ua0dd96enusf63r7fsqlrc7zzezrahvg6h2hy`; outside-test organiser `qor1m5nxqeu36kud3d6gg8g3spxjrstzyhqw2xuw22`; try-to-steal wallets `qor12wv3gfdeuaw27w4gvfg6h09qqa2edrgyqksv4t`, `qor1nddwhs8gk4es7apnc0utj9gzx50awlq285j9w6`, `qor1pw4ygw4pqf66ur9lls706dejdvgur7j52026tg` |
 
-## What the public demo leaves out
-
-- **Other assets and streams.** The demo organiser only holds faucet fUSD, so the public demo pays fUSD all at once. fETH collected as fUSD, a native QOR stream and a Vault payout ran on Diana with the real server on 30 November ([every transaction](submission/diana-deployment-v5.json)).
-- **Messages other than SMS.** In the demo you can keep a sample number and see the code on the page, or type your own number and get the real invitation and code by text from the organiser's phone (one per browser, 20 a day). WhatsApp, Telegram and email delivery are built and tested against the providers' request shapes, but need their tokens and have not carried a real invitation.
-- **The SIM-swap check** needs a mobile network's API account.
-- **Hausa and Yoruba** translations are machine-assisted and still need a native speaker.
-
 ## Run it, test it, read more
 
 ```sh
