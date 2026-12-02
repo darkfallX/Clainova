@@ -21,6 +21,15 @@ Built for QoreChain's *Build Before Q-Day* festival, Post-Quantum dApp category.
 | **Re-check everything from a terminal** | `node scripts/reverify.mjs`: 150 checks against Diana, read-only, no keys ([last result](submission/reverify.json)) |
 | **Live contract** | ClainovaClaimsV5, `0x75f547c3997A4E0Ae4c84BcaC8bC31eA50E72CAc` on Diana (EVM chain 9800) |
 
+### The four requirements of the Post-Quantum dApp category
+
+| Required | In Clainova | Check it |
+|---|---|---|
+| **Scoped EVM window** | QoreX accounts collect inside a window QoreX opens with the account's ML-DSA-87 key: one transaction, the escrow as the only allowed target, 100 blocks. Clainova's own wallets go a step further: they call the escrow through hybrid-signed `MsgCrossVMCall`, so no window is open at all. Clainova's wallets used scoped windows until 27 November. | [QoreX record](submission/qorex-collect.json) (V3 escrow, 27 November: `max_txs` 1, used 1, one allowed target). "EVM window (incl. scoped)" shows Verified on the [festival entry](https://build.qorechain.io/p/clainova) |
+| **`pqcVerify`** | The escrow calls it three times per claim: two verifier attestations and the recipient's own signature. `pqcKeyStatus` checks the wallet's key first. | [contracts/ClainovaClaimsV5.sol](contracts/ClainovaClaimsV5.sol), and live on every receipt from your own browser |
+| **Two-stage QCAI audit** | Five escrow stages (65, 85, 75, 75 and 72) and one for the Vault (75), every finding answered with a fix, a test or a reason | [docs/AUDIT.md](docs/AUDIT.md), [the reports](docs/audit/) |
+| **Hardhat or Foundry tests** | 298 Hardhat tests and 19 Foundry tests, run on every push | `npm test`, [GitHub Actions](https://github.com/darkfallX/Clainova/actions/workflows/test.yml) |
+
 ---
 
 ## The problem
@@ -80,7 +89,7 @@ Unclaimed money can only go back to the sender after expiry.
 
 | QoreChain feature | What Clainova uses it for | Where |
 |---|---|---|
-| Hybrid ML-DSA-87 transactions with `MsgCrossVMCall` | Funding, collecting, refunding and spending are each one native transaction signed with both keys, calling the escrow with the wallet as `msg.sender`. No EVM window is ever opened. | [web/native.js](web/native.js), [server/native.mjs](server/native.mjs) |
+| Hybrid ML-DSA-87 transactions with `MsgCrossVMCall` | Funding, collecting, refunding and spending are each one native transaction signed with both keys, calling the escrow with the wallet as `msg.sender`. No EVM window is open during these calls. QoreX accounts use a scoped one-transaction window instead (see the requirements above). | [web/native.js](web/native.js), [server/native.mjs](server/native.mjs) |
 | `pqcVerify` precompile (0x0a01) | The escrow checks both verifier attestations and the recipient's own signature. The Vault checks its owner's signatures. Your browser asks it again on every receipt. | [contracts/ClainovaClaimsV5.sol](contracts/ClainovaClaimsV5.sol), [web/proof.js](web/proof.js) |
 | `pqcKeyStatus` precompile (0x0a02) | Only a wallet with an active, possession-proven key can collect. Sign-in and payout proof check keys against it. | same, [server/siwq.mjs](server/siwq.mjs) |
 | Key registration with proof of possession (`MsgRegisterPQCKeyV2`) | Every new wallet registers its key before it holds money. | [web/wallet.js](web/wallet.js) |
