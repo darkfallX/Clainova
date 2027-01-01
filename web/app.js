@@ -1787,7 +1787,7 @@ async function assist() {
       title("Assistant", "Open the assistant link your organiser sent you. It lets you pay people from the organiser’s wallet, up to a daily limit QoreChain enforces."),
       "assist",
     );
-  const [{ Wallet, getBytes }, tools] = await Promise.all([import("ethers"), import("./assistant.js")]);
+  const [{ Wallet }, tools] = await Promise.all([import("ethers"), import("./assistant.js")]);
   const key = new Wallet("0x" + saved.k.replace(/^0x/, ""));
   const who = { pass: saved.p, account: saved.a, assistant: key.address };
   const s = await api("/api/assist/status", who);
@@ -1829,8 +1829,9 @@ async function assist() {
       });
       status("Signing with the assistant key…");
       const data = tools.fundData({ salt: row.salt, amount: BigInt(row.amount), expiry: BigInt(row.expiry), secretCommit: row.secretCommit });
-      const digest = tools.evmDigest({ account: who.account, assistant: who.assistant, to: cfg.contract, data, nonce: BigInt(nonce) });
-      const signature = await key.signMessage(getBytes(digest));
+      const signature = await key.signMessage(
+        tools.evmAuthorizationText({ account: who.account, assistant: who.assistant, to: cfg.contract, data, nonce: BigInt(nonce) }),
+      );
       status("Paying from the organiser’s wallet on QoreChain…");
       await api("/api/assist/fund", { ...who, id: row.id, nonce, signature });
       sent.unshift({ phone: parsed.number, amount, when: new Date().toLocaleTimeString() });

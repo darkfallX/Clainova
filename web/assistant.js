@@ -134,8 +134,8 @@ export function revokeAssistantMsg(account, assistant) {
   return { typeUrl: "/qorechain.abstractaccount.v1.MsgRevokeAuthenticator", value };
 }
 
-// The 32 bytes the assistant signs for one EVM call (QoreChain's v2 digest).
-export function evmDigest({ account, assistant, to, data, nonce, gasLimit = ASSISTANT_GAS }) {
+// The 32 bytes that bind one EVM call to its chain, account, key and nonce (QoreChain's v2 digest).
+export function evmDigest({ account, assistant, to, value = "0", data, nonce, gasLimit = ASSISTANT_GAS }) {
   return sha256(
     concat([
       utf8("qorechain-evm-auth-v2"),
@@ -143,12 +143,40 @@ export function evmDigest({ account, assistant, to, data, nonce, gasLimit = ASSI
       lp(utf8(account)),
       lp(getBytes(getAddress(assistant))),
       lp(utf8(to)),
-      lp(utf8("0")),
+      lp(utf8(value)),
       lp(getBytes(data)),
       be64(nonce),
       be64(gasLimit),
     ]),
   );
+}
+
+// Wei as the chain writes it, e.g. "1.5 QOR (1500000000000000000 wei)".
+function qorText(value) {
+  const wei = BigInt(value);
+  const one = 10n ** 18n;
+  const frac = (wei % one).toString().padStart(18, "0").replace(/0+$/, "");
+  return wei / one + (frac ? "." + frac : "") + " QOR (" + wei + " wei)";
+}
+
+// What the assistant signs since QoreChain v3.3.0: the call in readable lines,
+// with the digest last. The chain rebuilds this text from the message and
+// refuses a signature over the bare digest.
+export function evmAuthorizationText(call) {
+  const { account, to, value = "0", data, nonce, gasLimit = ASSISTANT_GAS } = call;
+  const body = getBytes(data);
+  return [
+    "QoreChain authorization v1",
+    "action: evm call",
+    "chain: " + CHAIN_ID,
+    "account: " + account,
+    "to: " + to,
+    "value: " + qorText(value),
+    "data: " + (body.length ? body.length + " bytes, starts 0x" + hex(body.slice(0, 4)) : "none"),
+    "gas limit: " + gasLimit,
+    "nonce: " + nonce,
+    "digest: " + evmDigest(call),
+  ].join("\n");
 }
 
 // MsgExecuteEVM: the relayer broadcasts and pays; the call runs as `account`.

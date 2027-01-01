@@ -10,6 +10,7 @@ import {
   registerAssistantMsg,
   revokeAssistantMsg,
   linkText,
+  evmAuthorizationText,
   evmDigest,
   executeEvmMsg,
   fundData,
@@ -77,6 +78,35 @@ test("the call digest and MsgExecuteEVM match the SDK, for any nonce including 0
     assert.equal(mine.typeUrl, theirs.typeUrl);
     assert.equal(hexlify(mine.value), bytesOf(theirs));
   }
+});
+
+test("the assistant signs the text in QoreChain's linked-key guide, byte for byte", () => {
+  const call = {
+    account: "qor1wz64sk0puarhhx62mu3r3tdp93w0cxmxw9srnp",
+    assistant: "0x" + "ab".repeat(20),
+    to: "0x00000000000000000000000000000000000000c1",
+    value: "1500000000000000000",
+    data: "0x",
+    nonce: 0n,
+    gasLimit: 100000n,
+  };
+  assert.equal(
+    evmAuthorizationText(call),
+    [
+      "QoreChain authorization v1",
+      "action: evm call",
+      "chain: qorechain-diana",
+      "account: qor1wz64sk0puarhhx62mu3r3tdp93w0cxmxw9srnp",
+      "to: 0x00000000000000000000000000000000000000c1",
+      "value: 1.5 QOR (1500000000000000000 wei)",
+      "data: none",
+      "gas limit: 100000",
+      "nonce: 0",
+      "digest: 0x07ad48e0435ed93d50de5598df10adcdf5490a3ec25d577599587edfd1f019f7",
+    ].join("\n"),
+  );
+  const fund = { account: ACCOUNT, assistant: assistant.address, to: ESCROW, data: selectors.fund + "00".repeat(128), nonce: 2n };
+  assert.match(evmAuthorizationText(fund), new RegExp("\\nvalue: 0 QOR \\(0 wei\\)\\ndata: 132 bytes, starts " + selectors.fund + "\\ngas limit: 400000\\nnonce: 2\\n"));
 });
 
 // The relay and the server's checks.
