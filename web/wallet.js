@@ -473,7 +473,7 @@ const EVM_GAS = { claim: 600000n, claimV4: 1300000n, claimV5: 1900000n, fund: 15
         api,
         progress,
         [
-          spendingRulesMsg(account, assistantRule(cap, cfg.token, cfg.contract)),
+          spendingRulesMsg(account, assistantRule(cap, cfg.token, cfg.contract, cfg.version)),
           registerAssistantMsg({ account, assistant: assistant.address, expiry, label, proof }),
           // QoreChain counts an approval as outflow, so the organiser approves
           // the escrow for the whole budget here and the assistant never does.

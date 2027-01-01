@@ -95,7 +95,7 @@ export function createAssistants({ store, app, live, evmAddress, budget, read = 
       requireThat(row && row.owner === "organiser" && row.sender === evmAddress(b.account), "Payment unavailable.", 404);
       requireThat(row.state === "draft", "This payment is already funded.", 409);
       requireThat(/^\d{1,12}$/.test(String(b.nonce)) && /^0x[0-9a-fA-F]{130}$/.test(b.signature || ""), "Invalid signature.", 400);
-      const data = fundData({ salt: row.salt, amount: row.amount, expiry: row.expiry, secretCommit: keccak256(app.secretFor(row.id)) });
+      const data = fundData({ ...row, secretCommit: keccak256(app.secretFor(row.id)) });
       const message = executeEvmMsg({
         relayer: live.sponsorAccount,
         account: b.account,

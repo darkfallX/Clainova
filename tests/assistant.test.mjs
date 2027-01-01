@@ -2,7 +2,7 @@
 // what QoreChain's own SDK builds.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Wallet, getBytes, hexlify } from "ethers";
+import { Wallet, getBytes, hexlify, keccak256 } from "ethers";
 import * as sdk from "@qorechain/sdk";
 import {
   assistantRule,
@@ -15,6 +15,7 @@ import {
   executeEvmMsg,
   fundData,
   selectors,
+  selectorsV5,
   CHAIN_ID,
 } from "../web/assistant.js";
 
@@ -203,6 +204,21 @@ test("funding relays exactly the escrow's fund call the assistant signed, then t
   assert.equal(fields[9], String(ASSISTANT_GAS));
   assert.equal(fields[10], "7");
   await assert.rejects(assistants.fund({ ...who, id: row.id, nonce, signature: "0x12" }), /Invalid signature/);
+});
+
+test("on the V5 escrow the page and the server build the same V5 fund call, inside the key's rule", async () => {
+  const v5 = { asset: FEST, vestSeconds: 0, phoneCommit: "0x" + "ef".repeat(32) };
+  const { assistants, relayed, rows } = fakeServer();
+  const { pass } = await assistants.pass({ account: ACCOUNT, assistant: assistant.address });
+  const who = { pass, account: ACCOUNT, assistant: assistant.address };
+  const { row, nonce } = await assistants.create({ ...who, payment: { phone: "+2348012345678", amount: "2", seconds: 604800, requestKey: "x" } });
+  Object.assign(rows.get(row.id), v5);
+  await assistants.fund({ ...who, id: row.id, nonce, signature: "0x" + "11".repeat(65) });
+  const secretCommit = keccak256("0x" + createHmac("sha256", Buffer.from("k".repeat(32))).update("link-secret:" + row.id).digest("hex"));
+  const page = fundData({ ...row, ...v5, secretCommit });
+  assert.equal(page.slice(0, 10), selectorsV5.fund);
+  assert.ok(hexlify(relayed[0].message.value).includes(page.slice(2)), "the relayed call is the one the page signs");
+  assert.ok(assistantRule(5000000n, FEST, ESCROW, 5).allowedEvmCalls.includes(ESCROW + "/" + page.slice(0, 10)));
 });
 
 test("a payment over the daily limit comes back in plain words", async () => {

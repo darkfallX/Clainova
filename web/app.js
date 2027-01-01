@@ -1828,7 +1828,7 @@ async function assist() {
         payment: { phone: parsed.number, amount, note: el("#aNote").value, seconds: 604800, requestKey: crypto.randomUUID() },
       });
       status("Signing with the assistant key…");
-      const data = tools.fundData({ salt: row.salt, amount: BigInt(row.amount), expiry: BigInt(row.expiry), secretCommit: row.secretCommit });
+      const data = tools.fundData(row);
       const signature = await key.signMessage(
         tools.evmAuthorizationText({ account: who.account, assistant: who.assistant, to: cfg.contract, data, nonce: BigInt(nonce) }),
       );
